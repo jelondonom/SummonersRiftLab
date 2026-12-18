@@ -1,0 +1,15 @@
+# Servicios locales de desarrollo
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: srl
+      POSTGRES_PASSWORD: srl # solo local; en producción va en secretos
+      POSTGRES_DB: srl
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:

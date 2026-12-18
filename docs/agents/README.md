@@ -1,0 +1,31 @@
+# Cómo trabajan los agentes en SummonersRiftLab
+
+## Entorno
+- Una sesión por agente. El usuario lleva los mensajes entre sesiones (modo manual).
+- El gerente prepara cada encargo listo para pegar. Los agentes no hablan entre sí.
+- El system prompt de cada agente está en `.claude/agents/<agente>.md` y en `docs/agents/PROMPTS.md`.
+
+## Lectura obligatoria al iniciar (en este orden)
+1. `.claude/agents/<tu-agente>.md` — tu rol y protocolo.
+2. `CLAUDE.md` — reglas globales.
+3. `docs/plan-maestro.md` — visión, fases y modelos.
+4. `docs/coordination/board.md` — tu tarea (ID) y criterio de hecho.
+5. `docs/context/riot-policy.md` — límites legales del producto.
+6. `docs/context/riot-api.md` y `docs/context/glossary-lol.md` — según tu tarea.
+7. ADRs en `docs/adr/` relacionados con tu tarea.
+
+## Plantilla de encargo (la usa el gerente)
+```
+Tarea: <ID> — <título>
+Objetivo: <qué>
+Archivos permitidos: <carpetas>
+Contratos/ADR: <referencias>
+Criterio de hecho: <de board.md>
+Rama: feat/<agente>-<ID>-<slug>
+Termina con el INFORME en el formato de tu prompt, incluido el link del PR.
+```
+
+## Secretos
+- La Riot API key **no** está en las sesiones de los agentes. Ningún agente la pide en el chat.
+- Las pruebas usan fixtures grabadas y anonimizadas. Las llamadas reales irán por un canal
+  aprobado por el usuario (a decidir en la ola 1).

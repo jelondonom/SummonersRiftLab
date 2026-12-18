@@ -1,0 +1,12 @@
+[project]
+name = "srl-ml"
+version = "0.1.0"
+description = "Entrenamiento y evaluación de modelos."
+requires-python = ">=3.12"
+dependencies = [
+  "srl-features",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
