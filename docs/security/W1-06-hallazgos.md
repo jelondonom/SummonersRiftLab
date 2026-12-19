@@ -9,7 +9,7 @@ los PRs de código.
 | ID | Severidad | Hallazgo | Dueño | Estado |
 |---|---|---|---|---|
 | H-01 | **Alta** | Un `.env` en el repo lo pueden leer todas las sesiones de agentes | gerente + usuario | abierto |
-| H-02 | Media | `set dotenv-load` entrega la key a todo lo que lanza `just` | devops | abierto |
+| H-02 | Media | `set dotenv-load` entrega la key a todo lo que lanza `just` | devops | **resuelto** (PR #15) |
 | H-03 | Media | Los checks de seguridad no son obligatorios para fusionar | usuario | abierto |
 | H-04 | Media | Actions fijadas por tag, no por SHA | security / qa | `security.yml` resuelto; `ci.yml` abierto |
 | H-05 | Media | Los hooks de pre-commit no están instalados | usuario | abierto |
@@ -59,7 +59,9 @@ Windows nativo. Por eso el punto 1 no es opcional.
 **Cómo comprobarla** (no se ha probado: exige editar `.claude/`): con una carpeta de prueba y un `.env`
 falso, pide a una sesión que lo lea. Debe fallar. `.env.example` debe seguir abriéndose.
 
-## H-02 — Media — `set dotenv-load := true`
+## H-02 — Media — `set dotenv-load := true` (resuelto)
+- **Resuelto** en el PR #15 (W1-04c), comprobado el 2026-12-19 en `7f054bd` con una key falsa: un proceso
+  lanzado por `just` ya no ve `RIOT_API_KEY`, y el compose toma sus valores de `infra/.env`.
 - **Evidencia:** prueba con una key falsa. Con la opción, un `python` lanzado por `just` ve
   `RIOT_API_KEY`. Sin ella, no. Además `just` busca el `.env` en las carpetas superiores.
 - **Impacto:** `just test`, `just check` y `just api` dan la key a pytest, a sus plugins y a toda
