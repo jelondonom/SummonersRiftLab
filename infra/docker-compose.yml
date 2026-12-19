@@ -1,15 +1,65 @@
-# Servicios locales de desarrollo
+# Servicios locales de desarrollo: Postgres 16 + MLflow.
+# Uso: `just up` (desde la raíz). Puertos solo en 127.0.0.1 (ver docs/threat-model.md).
+# Las credenciales por defecto son SOLO para desarrollo local. Se sobrescriben con `.env`.
+name: srl
+
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: srl
-      POSTGRES_PASSWORD: srl # solo local; en producción va en secretos
-      POSTGRES_DB: srl
+      POSTGRES_USER: ${POSTGRES_USER:-srl}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-srl}
+      POSTGRES_DB: ${POSTGRES_DB:-srl}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # $$ evita que compose sustituya la variable; la resuelve el shell del contenedor.
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  mlflow:
+    # Imagen propia (infra/mlflow/Dockerfile): versión fijada, multi-stage, usuario no root.
+    build:
+      context: ./mlflow
+      args:
+        MLFLOW_VERSION: "3.18.2"
+    image: srl-mlflow:3.18.2
+    restart: unless-stopped
+    # Backend store (sqlite) y artefactos en el volumen `mlflow_data`. Nada va a mlruns/ del repo.
+    command:
+      - mlflow
+      - server
+      - --host
+      - 0.0.0.0 # dentro del contenedor; hacia fuera solo se publica en 127.0.0.1
+      - --port
+      - "5000"
+      - --backend-store-uri
+      - sqlite:////mlflow/mlflow.db
+      - --artifacts-destination
+      - /mlflow/artifacts
+      - --serve-artifacts
+    ports:
+      - "127.0.0.1:${MLFLOW_PORT:-5000}:5000"
+    volumes:
+      - mlflow_data:/mlflow
+    healthcheck:
+      # La imagen slim no trae curl: se usa Python.
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as u; u.urlopen('http://127.0.0.1:5000/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
 volumes:
   pgdata:
+  mlflow_data:
