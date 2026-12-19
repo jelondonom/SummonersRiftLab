@@ -11,13 +11,13 @@ los PRs de código.
 | H-01 | **Alta** | Un `.env` en el repo lo pueden leer todas las sesiones de agentes | gerente + usuario | abierto |
 | H-02 | Media | `set dotenv-load` entrega la key a todo lo que lanza `just` | devops | **resuelto** (PR #15) |
 | H-03 | Media | Los checks de seguridad no son obligatorios para fusionar | usuario | abierto |
-| H-04 | Media | Actions fijadas por tag, no por SHA | security / qa | `security.yml` resuelto; `ci.yml` abierto |
-| H-05 | Media | Los hooks de pre-commit no están instalados | usuario | abierto |
-| H-06 | Media | Los errores de Pydantic muestran el PUUID y los nombres | data + ingestion | abierto (antes del merge de W1-02) |
-| H-07 | Media | El traceback de httpx muestra la URL con el PUUID | ingestion | abierto (antes del merge de W1-03) |
+| H-04 | Media | Actions fijadas por tag, no por SHA | security / qa | **resuelto** (PR #6 y #13) |
+| H-05 | Media | Los hooks de pre-commit no están instalados | usuario | **resuelto** |
+| H-06 | Media | Los errores de Pydantic muestran el PUUID y los nombres | data + ingestion | corregido en su rama; se cierra al fusionar W1-02 |
+| H-07 | Media | El traceback de httpx muestra la URL con el PUUID | ingestion | corregido en su rama; se cierra al fusionar W1-03 |
 | H-08 | Media | Los agentes con acceso a `raw/` pueden volcar PUUID en su sesión | gerente | abierto |
 | H-09 | Baja | gitleaks no detectaba la key en texto suelto; pip-audit omitía las dependencias de desarrollo | security | **resuelto** |
-| H-10 | Baja | Imágenes por tag, MLflow sin hashes; Dependabot no cubre Docker ni npm | devops | abierto |
+| H-10 | Baja | Imágenes por tag, MLflow sin hashes; Dependabot no cubre Docker ni npm | devops | Dependabot **resuelto** (PR #15); digests y hashes, antes del deploy |
 | H-11 | Baja | `redact()` es una lista negra: un campo personal nuevo se guardaría | architect + ingestion | abierto |
 | H-12 | Baja | Datos crudos fuera de `/data` no están ignorados; sin plazo de borrado | gerente + architect | abierto |
 
@@ -77,14 +77,19 @@ falso, pide a una sesión que lo lea. Debe fallar. `.env.example` debe seguir ab
 - **Arreglo:** en GitHub → Settings → Rules → `proteger-main`, añadir `secrets`, `dependencies` y
   `codeql`. Activar también *Secret scanning* y *Push protection*.
 
-## H-04 — Media — Actions por tag
+## H-04 — Media — Actions por tag (resuelto)
+- **Resuelto**, comprobado el 2026-12-19 en `79564f7`: las 13 referencias a actions usan SHA y los 6
+  `checkout` llevan `persist-credentials: false`.
 - **Evidencia:** `zizmor` marcó como altas las actions sin SHA. Un tag se puede mover a otro commit.
 - **Impacto:** si comprometen una action, su código corre en nuestro CI. Los permisos son de solo
   lectura y no hay secretos propios, así que el daño hoy es limitado.
 - **Arreglo:** `security.yml` ya usa SHA. En `ci.yml` (qa), aplicar los mismos SHA de `checkout` y
   `setup-uv`, y `persist-credentials: false`.
 
-## H-05 — Media — Hooks sin instalar
+## H-05 — Media — Hooks sin instalar (resuelto)
+- **Resuelto**, comprobado el 2026-12-19: el hook está instalado desde el checkout principal, sirve a
+  todos los worktrees y se ejecutó en un commit real. Si alguien corre `just setup` en un worktree, el
+  hook pasa a depender de esa carpeta: hay que reinstalarlo desde el principal.
 - **Evidencia:** `.git/hooks` no tiene `pre-commit`. Los worktrees comparten esa carpeta.
 - **Impacto:** el primer control corre **después** del push a un repo público. Ya es tarde.
 - **Arreglo:** una sola vez, desde el checkout principal (no desde un worktree, que se borra):
@@ -126,7 +131,9 @@ falso, pide a una sesión que lo lea. Debe fallar. `.env.example` debe seguir ab
 - pip-audit usaba `--no-dev` y una versión sin fijar. Ahora audita todo con la versión de `uv.lock`.
   Resultado: 70 paquetes, 0 vulnerabilidades conocidas.
 
-## H-10 — Baja — Imágenes y Dependabot
+## H-10 — Baja — Imágenes y Dependabot (parcial)
+- **Resuelto** en el PR #15: Dependabot ya cubre Docker, el compose y npm, y ya abrió PRs de Docker y npm.
+- **Queda abierto**, para antes del deploy: digests en las imágenes y hashes en las dependencias de MLflow.
 - **Evidencia:** PR #3 fija tags, no digests. El `Dockerfile` fija `mlflow`, pero no sus 88
   dependencias. `dependabot.yml` solo cubre `uv` y `github-actions`.
 - **Arreglo:** añadir `docker`, `docker-compose` y, con W4-01, `npm`. Digest y hashes: antes del deploy.
