@@ -3,7 +3,7 @@
 #   docker build -f infra/api/Dockerfile -t srl-api .
 
 # ---- Etapa 1: venv solo con srl-api y sus dependencias, según uv.lock ----
-FROM ghcr.io/astral-sh/uv:0.13.17 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 FROM python:3.12.16-slim-bookworm AS builder
 COPY --from=uv /uv /usr/local/bin/uv
