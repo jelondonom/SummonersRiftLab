@@ -1,5 +1,6 @@
 name: CI
 
+# Las actions van fijadas por SHA: un tag se puede mover, un commit no. Dependabot las actualiza.
 on:
   push:
     branches: [main]
@@ -12,8 +13,10 @@ jobs:
   python:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           python-version: "3.12" # la versión del proyecto, no la que traiga el runner
       - name: Instalar dependencias
@@ -27,11 +30,39 @@ jobs:
       - name: Tests + cobertura
         run: uv run pytest
 
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      # corepack toma la versión de pnpm de `packageManager` en package.json.
+      - name: Instalar dependencias
+        run: corepack pnpm install --frozen-lockfile
+      - name: Lint
+        run: corepack pnpm lint
+      - name: Tipos
+        run: corepack pnpm typecheck
+      - name: Build
+        run: corepack pnpm build
+
   compose:
     # Solo valida la configuración: no construye imágenes ni levanta servicios.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Compose con valores por defecto
         run: docker compose -f infra/docker-compose.yml config --quiet
       - name: Compose con los valores de .env.example
