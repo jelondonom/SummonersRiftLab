@@ -791,7 +791,7 @@ de F1; en ese caso el usuario decide si se recorta el modelo 4.
 | Opción | A favor | En contra |
 |---|---|---|
 | **A. PC del usuario**, en un clon aparte | Sin costo. La key no sale de su máquina. Sin límite de horas. Datos ya en local | El PC debe estar encendido ~14 h, aunque se puede cortar y reanudar. Lo lanza el usuario |
-| B. GitHub Actions con secret | No ocupa el PC. Se puede programar | 6 h máximo por job. Hay que sacar los datos como artefactos: con un repo público, cualquiera podría bajarlos con sus PUUID. Cualquier workflow con acceso al secret puede filtrarlo |
+| B. GitHub Actions con secret | No ocupa el PC. Se puede programar | 6 h máximo por job. Hay que sacar los datos como artefactos y **este repo es público**: otras personas podrían bajarlos con sus PUUID. Cualquier workflow con acceso al secret puede filtrarlo |
 | C. Servidor pequeño en la nube | Corre solo durante días | Costo mensual, otra máquina que asegurar y otra copia de la key |
 
 **Recomendación: A**, con estas condiciones:
