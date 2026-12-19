@@ -23,11 +23,13 @@ docs/          plan, ADRs, contexto, coordinación de agentes
 Requisitos: [uv](https://docs.astral.sh/uv/), [just](https://github.com/casey/just), Docker, Git.
 
 ```bash
-cp .env.example .env      # pon tu RIOT_API_KEY
 just setup                # dependencias + hooks
 just check                # lint + tipos + tests
 just api                  # http://localhost:8000/health
 ```
+
+**Riot API key:** no la pongas en un `.env` dentro de la carpeta donde trabajan los agentes.
+Las llamadas reales se hacen desde un clon aparte. Sin key, se trabaja con datos sintéticos.
 
 ## Roadmap
 F0 Setup · F1 Ingesta · F2 Datos/EDA · F3 Modelos · F4 API · F5 Web · F6 Deploy · F7 Producto

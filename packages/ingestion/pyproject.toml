@@ -5,6 +5,7 @@ description = "Crawler de partidas ranked LAN/LAS."
 requires-python = ">=3.12"
 dependencies = [
   "srl-riot-client",
+  "srl-schemas",
 ]
 
 [build-system]

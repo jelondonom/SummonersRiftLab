@@ -7,6 +7,9 @@ dependencies = [
   "fastapi>=0.115",
   "uvicorn[standard]>=0.30",
   "srl-schemas",
+  "sqlalchemy>=2",
+  "alembic>=1.13",
+  "psycopg[binary]>=3.2",
 ]
 
 [build-system]

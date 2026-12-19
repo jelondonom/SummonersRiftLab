@@ -5,6 +5,10 @@ description = "Limpieza, validación y almacenamiento (Parquet + DuckDB)."
 requires-python = ">=3.12"
 dependencies = [
   "srl-schemas",
+  "duckdb>=1.1",
+  "pandas>=2.2",
+  "pyarrow>=17",
+  "pandera[pandas]>=0.21",
 ]
 
 [build-system]

@@ -24,6 +24,8 @@ mlruns/
 *.parquet
 *.duckdb
 *.xlsx
+*.json.gz
+*.sqlite
 
 # Node
 node_modules/
