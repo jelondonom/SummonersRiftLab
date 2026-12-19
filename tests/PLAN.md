@@ -10,7 +10,7 @@ Dueño: `qa`. Contratos de referencia: ADR 0002 (hoy en estado *propuesto*; si c
 | Contrato | `tests/contract/` | `qa` | lo que un paquete produce, el siguiente lo acepta |
 | Integración | `tests/integration/` | `qa` | varios paquetes juntos, desde F1 con el crawler |
 | Infra | `.github/workflows/ci.yml` | `qa` | `docker compose config` |
-| Web | `.github/workflows/ci.yml` | `qa` | lint, tipos y build de `apps/web` |
+| Web | `apps/web/tests`, `apps/web/e2e` | `frontend` | Vitest, Playwright y axe; `qa` los corre en CI |
 
 ## Reglas
 
@@ -20,11 +20,6 @@ Dueño: `qa`. Contratos de referencia: ADR 0002 (hoy en estado *propuesto*; si c
 - Fixtures sintéticos, con PUUID inventados. Nunca datos de jugadores reales.
 - Async con el plugin de `anyio`; propiedades con `hypothesis`. Sin dependencias nuevas.
 - Cada bug: primero el test que lo reproduce.
-
-## Bloqueo actual
-
-pytest solo recoge `packages/` y `services/`. Nada de `tests/` corre en CI hasta añadirlo a
-`testpaths` en el `pyproject.toml` raíz (solicitado al gerente).
 
 ## Contrato ingestion → data
 
@@ -88,11 +83,11 @@ Los identificadores `A-nn` son los hallazgos del informe W1-05.
 ## Cobertura y CI
 
 - CI repite `just check`: ruff, formato, mypy, pytest. Con Python 3.12 fijado.
-- Job `web`: `pnpm install --frozen-lockfile`, lint, typecheck y build, con Node 24. No hay tests
-  de la web todavía.
+- Job `web`: `pnpm install --frozen-lockfile`, lint, typecheck, `test`, build y `test:e2e` con el
+  Chromium de Playwright, en Node 24.
 - Actions fijadas por SHA y `persist-credentials: false` en cada checkout.
 - Meta: 80 % **por paquete**. Hoy `fail_under` es global: un paquete sin tests puede quedar oculto.
   Siguiente paso: un `coverage report --include=... --fail-under=80` por paquete en `ci.yml`.
 - mypy no revisa los tests (`files` solo cubre `src`).
-- Job `compose`: valida la configuración con los valores por defecto y con `.env.example`.
+- Job `compose`: valida la configuración con los valores por defecto y con `infra/.env.example`.
   No construye imágenes ni levanta servicios. Siguiente paso posible: exigir puertos en `127.0.0.1`.
