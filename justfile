@@ -1,7 +1,7 @@
 # Comandos únicos del monorepo. Uso: just <comando>
 set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
-# Carga .env (si existe) al entorno: el compose usa tus valores locales
-set dotenv-load := true
+# Sin dotenv-load: la RIOT_API_KEY de .env no debe llegar a todo lo que lanza `just`.
+# El compose lee solo infra/.env.
 
 # Instalar todo + hooks
 setup:
@@ -26,17 +26,21 @@ test:
 # Todo lo que corre CI
 check: lint types test
 
-api:
+# API local (activa /docs). Para otro modo: $env:SRL_API_ENV antes de `just api`.
+api $SRL_API_ENV=env("SRL_API_ENV", "local"):
     uv run uvicorn srl_api.main:app --reload
 
 # ---------- Infraestructura local (Postgres + MLflow) ----------
 compose := "docker compose -f infra/docker-compose.yml"
 
-# Levanta Postgres y MLflow y espera a que estén healthy.
 # --force-recreate: tras un choque de puerto, un reintento sin él arranca el contenedor sin publicarlo.
+
+# Levanta Postgres y MLflow y espera a que estén healthy.
 up:
     {{compose}} up -d --build --wait --force-recreate
-    echo "Postgres: 127.0.0.1:{{env("POSTGRES_PORT", "5433")}} | MLflow: http://127.0.0.1:{{env("MLFLOW_PORT", "5000")}}"
+    @echo "Puertos publicados, Postgres y MLflow:"
+    @{{compose}} port postgres 5432
+    @{{compose}} port mlflow 5000
 
 # Detiene los servicios (conserva los datos)
 down:

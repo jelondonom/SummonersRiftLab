@@ -1,6 +1,6 @@
 # Servicios locales de desarrollo: Postgres 16 + MLflow.
 # Uso: `just up` (desde la raíz). Puertos solo en 127.0.0.1 (ver docs/threat-model.md).
-# Las credenciales por defecto son SOLO para desarrollo local. Se sobrescriben con `.env`.
+# Las credenciales por defecto son SOLO para desarrollo local. Se sobrescriben con `infra/.env`.
 name: srl
 
 services:
