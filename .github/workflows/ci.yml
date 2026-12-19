@@ -14,6 +14,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12" # la versión del proyecto, no la que traiga el runner
       - name: Instalar dependencias
         run: uv sync --all-packages --locked
       - name: Lint
@@ -24,3 +26,13 @@ jobs:
         run: uv run mypy
       - name: Tests + cobertura
         run: uv run pytest
+
+  compose:
+    # Solo valida la configuración: no construye imágenes ni levanta servicios.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compose con valores por defecto
+        run: docker compose -f infra/docker-compose.yml config --quiet
+      - name: Compose con los valores de .env.example
+        run: docker compose --env-file .env.example -f infra/docker-compose.yml config --quiet
