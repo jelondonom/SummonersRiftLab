@@ -12,6 +12,22 @@ permissions:
 jobs:
   python:
     runs-on: ubuntu-latest
+    services:
+      # Misma imagen que el compose. Credenciales solo para esta base efímera del runner.
+      postgres:
+        image: postgres:16.16-alpine
+        env:
+          POSTGRES_USER: srl
+          POSTGRES_PASSWORD: srl
+          POSTGRES_DB: srl
+        ports:
+          - 5432:5432
+        # -h: por TCP no da "healthy" el servidor temporal de la inicialización.
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U srl -d srl"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,7 +44,10 @@ jobs:
       - name: Tipos
         run: uv run mypy
       - name: Tests + cobertura
-        run: uv run pytest
+        env:
+          # Sin esta variable los tests de PostgreSQL se saltan; -rs deja ver los saltados.
+          SRL_TEST_DATABASE_URL: postgresql+psycopg://srl:srl@127.0.0.1:5432/srl
+        run: uv run pytest -rs
 
   web:
     runs-on: ubuntu-latest
@@ -64,6 +83,23 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Tests e2e
         run: pnpm test:e2e
+
+  api-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Construir la imagen de la API
+        run: docker compose -f infra/docker-compose.yml build api
+      # Construir no basta: una dependencia que falte solo se ve al arrancar.
+      - name: Arrancar y esperar el healthcheck
+        run: |
+          docker compose -f infra/docker-compose.yml up -d --wait --no-deps api || {
+            docker compose -f infra/docker-compose.yml logs api
+            exit 1
+          }
 
   compose:
     # Solo valida la configuración: no construye imágenes ni levanta servicios.

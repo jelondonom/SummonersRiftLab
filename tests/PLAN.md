@@ -83,6 +83,9 @@ Los identificadores `A-nn` son los hallazgos del informe W1-05.
 ## Cobertura y CI
 
 - CI repite `just check`: ruff, formato, mypy, pytest. Con Python 3.12 fijado.
+- El job `python` levanta PostgreSQL 16 y define `SRL_TEST_DATABASE_URL`. En local, sin la variable,
+  esos tests se saltan.
+- Job `api-image`: construye la imagen de la API y espera su healthcheck.
 - Job `web`: `pnpm install --frozen-lockfile`, lint, typecheck, `test`, build y `test:e2e` con el
   Chromium de Playwright, en Node 24.
 - Actions fijadas por SHA y `persist-credentials: false` en cada checkout.
@@ -90,4 +93,4 @@ Los identificadores `A-nn` son los hallazgos del informe W1-05.
   Siguiente paso: un `coverage report --include=... --fail-under=80` por paquete en `ci.yml`.
 - mypy no revisa los tests (`files` solo cubre `src`).
 - Job `compose`: valida la configuración con los valores por defecto y con `infra/.env.example`.
-  No construye imágenes ni levanta servicios. Siguiente paso posible: exigir puertos en `127.0.0.1`.
+  No construye imágenes ni levanta servicios (de eso se ocupa `api-image`). Siguiente paso posible: exigir puertos en `127.0.0.1`.
