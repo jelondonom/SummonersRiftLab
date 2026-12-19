@@ -8,3 +8,34 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+  # Imágenes base de los Dockerfiles.
+  - package-ecosystem: "docker"
+    directories:
+      - "/infra/api"
+      - "/infra/mlflow"
+    schedule:
+      interval: "weekly"
+    ignore:
+      # El proyecto es Python 3.12: solo parches.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  # Imágenes del docker-compose.
+  - package-ecosystem: "docker-compose"
+    directory: "/infra"
+    schedule:
+      interval: "weekly"
+    ignore:
+      # Un salto de versión mayor de Postgres no arranca con el volumen de datos anterior.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      # Imagen propia (se construye aquí): no existe en ningún registro.
+      - dependency-name: "srl-mlflow"
+  # Frontend (pnpm se declara como npm).
+  - package-ecosystem: "npm"
+    directory: "/apps/web"
+    schedule:
+      interval: "weekly"
+    groups:
+      # Un solo PR para parches y menores (next y eslint-config-next van a la par).
+      web-menores:
+        update-types: ["minor", "patch"]

@@ -16,8 +16,8 @@ Cierra y vuelve a abrir PowerShell para que reconozca `uv` y `just`.
 
 ## Uso (desde la raíz del repo)
 ```powershell
-# Opcional: sin .env se usan los valores de desarrollo. No sobrescribe un .env que ya tengas.
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+# Opcional: sin infra/.env se usan los valores de desarrollo. No sobrescribe uno que ya tengas.
+if (-not (Test-Path infra/.env)) { Copy-Item infra/.env.example infra/.env }
 just up                       # construye, levanta y espera a que estén healthy
 just ps                       # estado y salud
 just logs                     # logs de todo; o: just logs mlflow
@@ -31,10 +31,11 @@ just reset                    # PELIGRO: detiene y BORRA los volúmenes (Postgre
 | Postgres | `postgresql://srl:srl@127.0.0.1:5433/srl` | `srl` / `srl` |
 | MLflow | http://127.0.0.1:5000 | sin login |
 
-Los puertos y credenciales se cambian en `.env` (`POSTGRES_*`, `MLFLOW_PORT`).
+Los puertos y credenciales se cambian en `infra/.env` (`POSTGRES_*`, `MLFLOW_PORT`).
+El compose no lee el `.env` de la raíz, que es el de la aplicación (ahí va la Riot API key).
 
 Postgres usa el **5433** porque el 5432 suele estar ocupado por otra instalación u otro proyecto.
-Si tu `.env` es anterior a este cambio, pon `POSTGRES_PORT=5433` y el mismo puerto en `DATABASE_URL`.
+Si cambias el puerto o las credenciales, actualiza también `DATABASE_URL` en el `.env` de la raíz.
 
 ## Imagen de la API
 El contexto de build es la raíz del repo. Todavía no está en el compose.
