@@ -16,8 +16,9 @@ fmt:
     uv run ruff check --fix .
     uv run ruff format .
 
+# python -m: Control de aplicaciones de Windows puede bloquear mypy.exe
 types:
-    uv run mypy
+    uv run python -m mypy
 
 test:
     uv run pytest
@@ -31,10 +32,11 @@ api:
 # ---------- Infraestructura local (Postgres + MLflow) ----------
 compose := "docker compose -f infra/docker-compose.yml"
 
-# Levanta Postgres y MLflow y espera a que estén healthy
+# Levanta Postgres y MLflow y espera a que estén healthy.
+# --force-recreate: tras un choque de puerto, un reintento sin él arranca el contenedor sin publicarlo.
 up:
-    {{compose}} up -d --build --wait
-    echo "Postgres: 127.0.0.1:5432 | MLflow: http://127.0.0.1:5000"
+    {{compose}} up -d --build --wait --force-recreate
+    echo "Postgres: 127.0.0.1:{{env("POSTGRES_PORT", "5433")}} | MLflow: http://127.0.0.1:{{env("MLFLOW_PORT", "5000")}}"
 
 # Detiene los servicios (conserva los datos)
 down:
