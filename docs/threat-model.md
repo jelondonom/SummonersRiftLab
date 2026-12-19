@@ -39,7 +39,7 @@ Estado: **hecho** (existe y se comprobó) · **diseño** (lo exige el ADR, falta
 | # | STRIDE | Amenaza | Mitigación | Estado |
 |---|---|---|---|---|
 | T1 | Información | Un agente lee la key del `.env` | Key solo en un clon aparte (ADR §9) + regla `deny` | pendiente: H-01 |
-| T2 | Información | La key llega a procesos que no la necesitan | Quitar `dotenv-load`; `infra/.env` propio | pendiente: H-02 |
+| T2 | Información | La key llega a procesos que no la necesitan | Sin `dotenv-load`; el compose usa `infra/.env` | hecho (H-02) |
 | T3 | Información | La key llega al repo | `.gitignore`, gitleaks, hook `riot-api-key` en local y CI | hecho; hook local sin instalar: H-05 |
 | T4 | Información | La key sale en logs, errores o URL | `SecretStr`, solo cabecera `X-Riot-Token`, sin redirecciones | diseño |
 | T5 | Información | El PUUID o el nombre sale en un traceback | `hide_input_in_errors`, `raise … from None` | pendiente: H-06, H-07 |
