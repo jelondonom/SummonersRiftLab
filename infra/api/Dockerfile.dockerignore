@@ -1,0 +1,9 @@
+# Lista de permitidos: nada entra al contexto de build salvo lo necesario (nunca .env ni datos).
+*
+!pyproject.toml
+!uv.lock
+!packages
+!services
+**/__pycache__
+**/tests
+**/.env*
