@@ -22,9 +22,9 @@ Las necesidades de datos de este plan **no son un contrato**: el contrato lo def
 |---|---|---|
 | `SiteHeader`, `SiteFooter` | Navegación y aviso legal de Riot | Hecho |
 | `ExampleDataNotice` | Marca visible de datos inventados | Hecho (temporal) |
-| `CurveChart` | Curva por minuto, 1 o 2 series, SVG | Provisional |
+| `CurveChart` | Curva por minuto, 1 o 2 series (Recharts) | Hecho |
 | `CurveTable` | Los mismos datos en tabla | Hecho |
-| `CurveSection` | Título, gráfica y tabla de una métrica | Hecho |
+| `CurveGrid` | Título, gráfica y tabla de cada métrica, y leyenda | Hecho |
 | `FilterBar` (parche, rol, elo) | Filtros de la ficha y el comparador | Pendiente del contrato |
 | Estados de carga, error y "muestra insuficiente" | Al conectar la API | Pendiente |
 
@@ -38,7 +38,7 @@ Todo es componente de servidor. Solo la gráfica interactiva será de cliente.
 - Comparador: azul (A) y naranja (B). B además va punteada. Leyenda con nombre.
 - Colores validados para daltonismo, con pasos propios para modo oscuro.
 - Cada gráfica tiene su tabla desplegable.
-- Con Recharts (pendiente de aprobar): tooltip con cruz vertical y valor de ambas series.
+- Tooltip con línea vertical y valor de ambas series. También con teclado (flechas).
 
 Más adelante, según los modelos:
 
@@ -59,9 +59,10 @@ necesita decidir cómo se elige la partida sin exponer jugadores.
 - Enlace "Saltar al contenido". Foco visible.
 - Todo usable con teclado. Formularios con `label`.
 - El color nunca es la única señal (línea punteada y leyenda).
-- SVG con `role="img"` y nombre accesible. La tabla es la alternativa completa.
+- Cada gráfica es un grupo con nombre accesible. La tabla es la alternativa completa.
 - Contraste AA en claro y oscuro. El modo sigue al sistema.
-- Pendiente: axe y Lighthouse ≥ 90 automatizados (ver dependencias).
+- axe automatizado en los e2e, en claro y oscuro.
+- Pendiente: Lighthouse ≥ 90.
 
 ## 5. Datos que se necesitan de la API
 
@@ -94,7 +95,9 @@ necesita decidir cómo se elige la partida sin exponer jugadores.
 
 ## 7. Siguientes pasos
 
-1. Contrato de API (architect).
-2. Tipos generados y capa de datos.
-3. Recharts, tooltips y filtros.
-4. vitest, Playwright y axe. CI de la web.
+El contrato ya está propuesto: [ADR 0004](../../docs/adr/0004-contrato-api.md).
+
+1. Tipos generados desde `services/api/openapi.json`, cuando exista.
+2. Capa de datos y respuestas simuladas a partir de esos tipos.
+3. Filtros de parche, rol, tramo y plataforma; bandas p25–p75 y curva de referencia del rol.
+4. Lighthouse y job de CI de la web.
