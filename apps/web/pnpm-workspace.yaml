@@ -1,3 +1,6 @@
 allowBuilds:
   sharp: false
   unrs-resolver: false
+# Sin esto, pnpm escribe un segundo documento YAML en el lockfile y falla el hook check-yaml.
+# La versión de pnpm sigue fijada en "packageManager" (package.json).
+pmOnFail: ignore

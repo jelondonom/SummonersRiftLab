@@ -10,7 +10,12 @@ pnpm dev        # http://localhost:3000
 pnpm lint
 pnpm typecheck
 pnpm build
+pnpm test       # vitest + testing-library (jsdom)
+pnpm test:e2e   # Playwright + axe sobre el build de producción
 ```
+
+Los e2e usan el **Edge instalado**, sin descargar navegadores. Otro: `PW_CHANNEL=chrome`.
+En CI (`CI=true`) usan el Chromium de Playwright: `pnpm exec playwright install chromium`.
 
 Reglas:
 - Tipos de la API generados desde OpenAPI. No se escriben a mano.
