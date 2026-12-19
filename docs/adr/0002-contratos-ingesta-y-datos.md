@@ -690,6 +690,10 @@ class RateLimiter:
     def block(self, host: str, method: str | None, seconds: float) -> None:
         """Pausa un método, o el host entero si method es None."""
         ...
+
+    async def pause(self, seconds: float) -> None:
+        """Espera sin consumir cupo (backoff). Usa el `sleep` inyectado."""
+        ...
 ```
 
 Cada llamada consume cupo en **dos ámbitos**, ambos con el host como clave:
@@ -713,6 +717,10 @@ LAN y LAS comparten el cupo de `americas` sin código especial, porque la clave 
   - `X-Rate-Limit-Type: application` pausa el host entero durante `Retry-After`.
   - `method`, `service` o sin cabecera pausa solo ese método en ese host.
   - Si falta `Retry-After`, se usa el backoff. Pasa cuando el 429 viene del servicio interno [4].
+- `block` y `pause` no son lo mismo. `block` anota una pausa que respetan **todas** las llamadas de ese
+  ámbito, y se usa con un 429. `pause` hace esperar **solo a quien la llama**, y se usa para el backoff tras
+  un 5xx o un fallo de red. Está en el limitador para que los tests controlen toda espera con un solo
+  `sleep`.
 - Cada reintento vuelve a pasar por `acquire`.
 - El estado vive en memoria: **un solo proceso por key**. Tras reiniciar puede llegar un 429, que se
   absorbe con `Retry-After`.
@@ -743,7 +751,49 @@ no se descarga**. `state/ingestion.sqlite` solo evita repetir búsquedas:
 - En league-v4 se valida cada entrada: las buenas van a `raw/` y las malas a `quarantine/`, con la misma
   clave. Si lo que falla es la liga entera (sin `tier` o `queue`), va completa a cuarentena.
 - Con 20 documentos fallidos seguidos el crawler se detiene: Riot probablemente cambió el
-  formato.
+  formato. Se corrige el modelo, se revalida la cuarentena y se reanuda.
+
+**Salir de la cuarentena.** El crawler nunca vuelve a pedir lo que está en `quarantine/`. Sin una salida, un
+error nuestro en un modelo dejaría esos documentos fuera para siempre. Un comando los revalida **sin red
+y sin key**:
+
+```bash
+python -m srl_ingestion revalidate
+```
+
+```python
+# srl_ingestion/revalidate.py
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True, slots=True)
+class RevalidateReport:
+    """Solo conteos: se puede pegar en un PR."""
+
+    recovered: int  # archivos que salieron enteros de la cuarentena
+    still_invalid: int  # archivos que siguen en cuarentena, enteros o en parte
+    unreadable: int  # gzip o sobre dañado; no se tocan
+    errors: Mapping[str, int]  # "missing info.participants.*.puuid" -> veces
+
+
+def revalidate(data_dir: Path) -> RevalidateReport:
+    """Pasa a `raw/` lo que ya cumple el modelo. No usa la red ni `RiotSettings`."""
+    ...
+```
+
+- Aplica `redact` otra vez, porque `REDACTED_KEYS` pudo crecer, y valida con `RawRecord[Modelo]`. Conserva
+  el `fetched_at` original: es la fecha del dato, no la del arreglo.
+- **Primero escribe en `raw/`** (archivo temporal y `os.replace`) **y después quita la copia de
+  `quarantine/`**. Si se corta en medio, el documento está en los dos sitios y basta con repetir.
+- Si `match` o `timeline` ya está en `raw/`, no se sobrescribe: solo se borra la copia en cuarentena.
+- En `league_entries`, las entradas recuperadas se **añaden** a su página de `raw/`, sin repetir PUUID. Las
+  que siguen mal se quedan en `quarantine/`.
+- Abre el SQLite en modo exclusivo, igual que el crawler: no pueden correr a la vez.
+- `errors` lleva tipo y ruta del campo, con `*` en lugar de los índices. Nunca el valor.
+- Un archivo ilegible no se puede recuperar. Si se borra a mano, el crawler lo descarga de nuevo.
+- Después hay que repetir `build_clean` (ADR 0003).
 
 La prueba de F1 no se fía del crawler. Relee los archivos y cuenta por **contenido**, no por nombre:
 
@@ -963,6 +1013,8 @@ los hallazgos de `qa` citados en `tests/PLAN.md` (A).
 | 4 | `raise ... from None`; `RiotPayload` no muestra `data` en su `repr` | decisión, H-07, A-01 |
 | 6 | Clave triple de `player_scan` y paginación de IDs | decisión, A-02 |
 | 6 | league-v4 se valida entrada por entrada | decisión (`ingestion`) |
+| 5 | `RateLimiter.pause()` entra en la API | gerente (`ingestion` ya la implementa) |
+| 6 | Comando `revalidate`: salida de la cuarentena sin red | A-04 |
 | 6 | `quarantined_files` y `unmodeled_keys` en `IngestReport`; revisión en el piloto | `tests/PLAN.md` (CT-23), H-11 |
 | 1, 6 | Crawler con HTTP simulado; el usuario lanza las descargas | decisión (`architect`) |
 | 7 | Los agentes no imprimen datos crudos | H-08 |

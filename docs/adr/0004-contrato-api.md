@@ -1,6 +1,6 @@
 # ADR 0004 — Contrato de la API pública
 
-- Estado: propuesto
+- Estado: aceptado (PR #8)
 - Fecha: 2026-12-19
 - Tarea: W3-01
 - Depende de: ADR 0002 (privacidad) y ADR 0003 (tablas, `patch_id`, `player_key`)
