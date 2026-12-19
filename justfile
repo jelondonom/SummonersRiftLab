@@ -26,21 +26,20 @@ test:
 # Todo lo que corre CI
 check: lint types test
 
+# python -m: Control de aplicaciones de Windows puede bloquear uvicorn.exe
 # API local (activa /docs). Para otro modo: $env:SRL_API_ENV antes de `just api`.
 api $SRL_API_ENV=env("SRL_API_ENV", "local"):
-    uv run uvicorn srl_api.main:app --reload
+    uv run python -m uvicorn srl_api.main:app --reload
 
-# ---------- Infraestructura local (Postgres + MLflow) ----------
+# ---------- Infraestructura local (Postgres + MLflow + API) ----------
 compose := "docker compose -f infra/docker-compose.yml"
 
 # --force-recreate: tras un choque de puerto, un reintento sin él arranca el contenedor sin publicarlo.
 
-# Levanta Postgres y MLflow y espera a que estén healthy.
-up:
-    {{compose}} up -d --build --wait --force-recreate
-    @echo "Puertos publicados, Postgres y MLflow:"
-    @{{compose}} port postgres 5432
-    @{{compose}} port mlflow 5000
+# Levanta todo y espera a que esté healthy. Sin la API (para `just api`): just up postgres mlflow
+up *services:
+    {{compose}} up -d --build --wait --force-recreate {{services}}
+    @{{compose}} ps
 
 # Detiene los servicios (conserva los datos)
 down:
@@ -50,7 +49,7 @@ down:
 ps:
     {{compose}} ps
 
-# Logs en vivo; opcional: just logs postgres | just logs mlflow
+# Logs en vivo; opcional: just logs api | just logs postgres | just logs mlflow
 logs service="":
     {{compose}} logs -f --tail=100 {{service}}
 

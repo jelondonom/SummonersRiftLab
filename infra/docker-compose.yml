@@ -1,4 +1,4 @@
-# Servicios locales de desarrollo: Postgres 16 + MLflow.
+# Servicios locales de desarrollo: Postgres 16 + MLflow + API.
 # Uso: `just up` (desde la raíz). Puertos solo en 127.0.0.1 (ver docs/threat-model.md).
 # Las credenciales por defecto son SOLO para desarrollo local. Se sobrescriben con `infra/.env`.
 name: srl
@@ -59,6 +59,25 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
+
+  api:
+    # Imagen propia (infra/api/Dockerfile). El contexto es la raíz del repo (workspace de uv).
+    build:
+      context: ..
+      dockerfile: infra/api/Dockerfile
+    image: srl-api:dev
+    restart: unless-stopped
+    # Solo estas variables entran al contenedor. Nunca el .env de la raíz (tiene la Riot key).
+    environment:
+      SRL_API_ENV: ${SRL_API_ENV:-local}
+      SRL_API_LOG_LEVEL: ${SRL_API_LOG_LEVEL:-INFO}
+      # Debe incluir 127.0.0.1: es el host que usa el healthcheck.
+      SRL_API_ALLOWED_HOSTS: ${SRL_API_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      # Sin valor: solo se pasa si está definida (vacía anularía el origen local por defecto).
+      SRL_API_CORS_ORIGINS:
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    # Healthcheck: el HEALTHCHECK del Dockerfile (GET /health).
 
 volumes:
   pgdata:
