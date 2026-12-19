@@ -1,8 +1,7 @@
 // Alternativa accesible a la gráfica: los mismos datos en una tabla desplegable.
 import type { Series } from "@/components/curve-chart";
 import { MINUTES } from "@/lib/example-data";
-
-const format = new Intl.NumberFormat("es-CO");
+import { formatNumber } from "@/lib/format";
 
 export function CurveTable({ label, series }: { label: string; series: Series[] }) {
   return (
@@ -31,7 +30,7 @@ export function CurveTable({ label, series }: { label: string; series: Series[] 
                 </th>
                 {series.map((s) => (
                   <td key={s.name} className="py-1 text-right">
-                    {format.format(s.values[i] ?? 0)}
+                    {formatNumber(s.values[i] ?? 0)}
                   </td>
                 ))}
               </tr>

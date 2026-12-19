@@ -1,5 +1,9 @@
-// Gráfica de líneas en SVG, sin dependencias. Provisional hasta aprobar Recharts.
+"use client";
+
+// Una métrica por gráfica. Tooltip con ratón y con teclado (flechas, tras enfocar la gráfica).
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { MINUTES } from "@/lib/example-data";
+import { formatNumber } from "@/lib/format";
 
 export interface Series {
   name: string;
@@ -7,25 +11,20 @@ export interface Series {
   values: number[];
 }
 
-const WIDTH = 360;
-const HEIGHT = 220;
-const PLOT = { left: 56, right: 340, top: 10, bottom: 172 };
-const Y_TICKS = 4;
-
 // El color sigue a la posición (A, B). La serie B además va punteada.
 const STYLES = [
   { color: "var(--series-1)", dash: undefined, mark: "A" },
   { color: "var(--series-2)", dash: "6 4", mark: "B" },
 ] as const;
 
-const format = new Intl.NumberFormat("es-CO");
+const AXIS_TEXT = { fill: "var(--muted)", fontSize: 12 };
 
-/** Redondea hacia arriba a un máximo de eje legible (1, 2, 2.5 o 5 × 10^n). */
-function niceMax(value: number): number {
-  const step = value / Y_TICKS || 1;
-  const magnitude = 10 ** Math.floor(Math.log10(step));
-  const nice = [1, 2, 2.5, 5, 10].find((n) => n * magnitude >= step) ?? 10;
-  return nice * magnitude * Y_TICKS;
+/** Separa las etiquetas A/B cuando las dos líneas terminan casi juntas. */
+function labelOffsets(series: Series[]): number[] {
+  const [a, b] = series.map((s) => s.values.at(-1) ?? 0);
+  if (a === undefined || b === undefined) return [0];
+  if (Math.abs(a - b) > Math.max(a, b) * 0.08) return [0, 0];
+  return a >= b ? [-7, 7] : [7, -7];
 }
 
 export function CurveChart({
@@ -37,88 +36,97 @@ export function CurveChart({
   unit: string;
   series: Series[];
 }) {
-  const yMax = niceMax(Math.max(...series.flatMap((s) => s.values)));
-  const lastMinute = MINUTES[MINUTES.length - 1] ?? 1;
-  const x = (minute: number) => PLOT.left + (minute / lastMinute) * (PLOT.right - PLOT.left);
-  const y = (value: number) => PLOT.bottom - (value / yMax) * (PLOT.bottom - PLOT.top);
-
-  // Etiquetas A/B al final de cada línea, separadas si las líneas terminan juntas.
-  const endY = series.map((s) => y(s.values[s.values.length - 1] ?? 0));
-  const [endA, endB] = endY;
-  if (endA !== undefined && endB !== undefined && Math.abs(endA - endB) < 12) {
-    const middle = (endA + endB) / 2;
-    const direction = endA <= endB ? 1 : -1;
-    endY[0] = middle - 6 * direction;
-    endY[1] = middle + 6 * direction;
-  }
+  const data = MINUTES.map((minute, i) => ({
+    minute,
+    ...Object.fromEntries(series.map((s, index) => [`s${index}`, s.values[i] ?? 0])),
+  }));
+  const offsets = labelOffsets(series);
+  const description = `${label} por minuto. ${series.map((s) => s.name).join(" y ")}.`;
 
   return (
-    <svg
-      viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-      role="img"
-      aria-label={`${label} por minuto. ${series.map((s) => s.name).join(" y ")}. Valores en la tabla.`}
-      className="h-auto w-full text-[11px]"
-    >
-      {Array.from({ length: Y_TICKS + 1 }, (_, i) => (yMax / Y_TICKS) * i).map((tick) => (
-        <g key={tick}>
-          <line x1={PLOT.left} x2={PLOT.right} y1={y(tick)} y2={y(tick)} stroke="var(--line)" />
-          <text x={PLOT.left - 6} y={y(tick) + 4} textAnchor="end" fill="var(--muted)">
-            {format.format(tick)}
-          </text>
-        </g>
-      ))}
-      {MINUTES.map((minute) => (
-        <text key={minute} x={x(minute)} y={PLOT.bottom + 16} textAnchor="middle" fill="var(--muted)">
-          {minute}
-        </text>
-      ))}
-      <text x={(PLOT.left + PLOT.right) / 2} y={HEIGHT - 8} textAnchor="middle" fill="var(--muted)">
-        Minuto
-      </text>
-      <text
-        transform={`translate(10 ${(PLOT.top + PLOT.bottom) / 2}) rotate(-90)`}
-        textAnchor="middle"
-        fill="var(--muted)"
-      >
-        {unit}
-      </text>
-
-      {series.map((s, index) => {
-        const style = STYLES[index] ?? STYLES[0];
-        const points = MINUTES.map((minute, i) => ({ minute, value: s.values[i] ?? 0 }));
-        return (
-          <g key={s.name}>
-            <polyline
-              points={points.map((p) => `${x(p.minute)},${y(p.value)}`).join(" ")}
-              fill="none"
-              stroke={style.color}
-              strokeWidth={2}
-              strokeDasharray={style.dash}
-            />
-            {points.map((p) => (
-              <g key={p.minute}>
-                <circle
-                  cx={x(p.minute)}
-                  cy={y(p.value)}
-                  r={4}
-                  fill={style.color}
-                  stroke="var(--surface)"
-                  strokeWidth={2}
-                />
-                {/* Zona de hover más grande que el punto, con tooltip nativo. */}
-                <circle cx={x(p.minute)} cy={y(p.value)} r={10} fill="transparent">
-                  <title>{`${s.name} · minuto ${p.minute}: ${format.format(p.value)}`}</title>
-                </circle>
-              </g>
-            ))}
-            {series.length > 1 && (
-              <text x={PLOT.right + 8} y={(endY[index] ?? 0) + 4} fill="var(--text)">
-                {style.mark}
-              </text>
-            )}
-          </g>
-        );
-      })}
-    </svg>
+    <div role="group" aria-label={description} className="h-60 w-full">
+      <ResponsiveContainer initialDimension={{ width: 360, height: 240 }}>
+        <LineChart
+          data={data}
+          title={description}
+          desc="Usa las flechas izquierda y derecha para recorrer los minutos."
+          // El margen superior deja sitio a las etiquetas A/B.
+          margin={{ top: 16, right: 20, bottom: 20, left: 12 }}
+        >
+          <CartesianGrid vertical={false} stroke="var(--line)" />
+          <XAxis
+            dataKey="minute"
+            type="number"
+            domain={[0, "dataMax"]}
+            ticks={[...MINUTES]}
+            stroke="var(--line)"
+            tick={AXIS_TEXT}
+            label={{ value: "Minuto", position: "insideBottom", offset: -12, ...AXIS_TEXT }}
+          />
+          <YAxis
+            width={56}
+            stroke="var(--line)"
+            tick={AXIS_TEXT}
+            tickFormatter={formatNumber}
+            niceTicks="snap125"
+            label={{ value: unit, angle: -90, position: "insideLeft", offset: -4, ...AXIS_TEXT }}
+          />
+          <Tooltip
+            isAnimationActive={false}
+            cursor={{ stroke: "var(--muted)" }}
+            content={({ active, payload, label: minute }) =>
+              active && payload?.length ? (
+                <div className="rounded border border-line bg-surface px-3 py-2 text-sm shadow">
+                  <p className="text-muted">Minuto {minute}</p>
+                  {series.map((s, index) => (
+                    <p key={s.name} className="flex items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className={`inline-block w-4 border-t-2 ${index === 0 ? "border-series-1" : "border-dashed border-series-2"}`}
+                      />
+                      <span>{s.name}:</span>
+                      <strong className="tabular-nums">
+                        {formatNumber(Number(payload[index]?.value))}
+                      </strong>
+                    </p>
+                  ))}
+                </div>
+              ) : null
+            }
+          />
+          {series.map((s, index) => {
+            const style = STYLES[index] ?? STYLES[0];
+            return (
+              <Line
+                key={s.name}
+                dataKey={`s${index}`}
+                name={s.name}
+                stroke={style.color}
+                strokeWidth={2}
+                strokeDasharray={style.dash}
+                dot={{ r: 4, fill: style.color, stroke: "var(--surface)", strokeWidth: 2 }}
+                activeDot={{ r: 6, fill: style.color, stroke: "var(--surface)", strokeWidth: 2 }}
+                isAnimationActive={false}
+                label={
+                  series.length > 1
+                    ? ({ x, y, index: point }) =>
+                        point === MINUTES.length - 1 ? (
+                          <text
+                            x={Number(x) + 8}
+                            y={Number(y) + 4 + (offsets[index] ?? 0)}
+                            fill="var(--text)"
+                            fontSize={12}
+                          >
+                            {style.mark}
+                          </text>
+                        ) : null
+                    : false
+                }
+              />
+            );
+          })}
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
   );
 }
