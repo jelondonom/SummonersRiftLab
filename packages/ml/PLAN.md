@@ -2,8 +2,8 @@
 
 - Tarea: W2-02 · Dueño: `ml` · Fecha: 2026-12-19
 - Base: `docs/plan-maestro.md` §6 y `docs/adr/0002-contratos-ingesta-y-datos.md`.
-  El ADR estaba en estado *propuesto* y sin fusionar al escribir esto (commit `c5a450e`).
-  Si cambia, se revisan las secciones 2 y 4.
+  Tablas: `docs/adr/0003-almacenamiento.md` §3. Si cambian, se revisan las secciones 2 y 4.
+- Estado (W2-04): features y notebook de EDA listos con datos sintéticos. Falta repetir con datos reales.
 
 ## 1. Reglas que no se negocian
 
@@ -66,7 +66,7 @@ se guarda en la carpeta de datos, nunca en el repo.
 | `item.json` | AP, AD, vida y armadura de cada ítem | `stats` coincide con la descripción en los ítems del mapa 11, salvo una variante de Redemption (323107). No incluye los efectos de pasivas |
 | `runesReforged.json` | Nombre e ID de runas | **Los valores solo vienen en texto.** Harán falta a mano, por parche. Tampoco trae los fragmentos |
 
-¿Quién lo descarga? ADR 0002 lo deja fuera. Ver pregunta 2 de la sección 9.
+Lo descarga `ingestion` (ADR 0003 §6).
 
 ## 3. EDA
 
@@ -79,7 +79,7 @@ El EDA que decide modelos usa **solo los parches de train y validación**. Del p
 | # | Pregunta | Salida |
 |---|---|---|
 | E1 | ¿Cuántas partidas hay por parche, servidor, cola, rol y tier? | Tabla de cobertura; qué celdas tienen muestra |
-| E2 | ¿Los datos cuadran? Acumulados que bajan, frames que faltan, inventario reconstruido vs ítems finales | Tabla de anomalías para `data` |
+| E2 | ¿Los datos cuadran? Acumulados que bajan, frames que faltan, eventos fuera de la partida | Tabla de anomalías para `data` |
 | E3 | ¿Cómo crecen oro, CS, XP y daño por minuto, por rol? | Curvas con mediana y percentiles 10–90 |
 | E4 | ¿Cuánto cambian por campeón, tier, servidor y cola? | Qué segmentos se pueden unir |
 | E5 | ¿Cuánto cambian entre parches? | Deriva esperable en el test |
@@ -155,7 +155,7 @@ de 5 AP). Un residuo por encima de ese tope delata una fuente sin restar.
   de excluir nada. Algún caso puede acabar en "muestra insuficiente". Salida: ampliar con más partidas
   **del mismo parche** cuando avance la descarga.
 - **Criterio 1 del ADR con AP.** Un error relativo no está definido cuando la estadística vale 0.
-  Ver pregunta 1 de la sección 9.
+  Resuelto: ver sección 9.
 
 ## 5. Modelos
 
@@ -284,7 +284,8 @@ Ninguna en esta tarea. Se pedirán al gerente cuando empiece cada bloque.
 | Paso | Necesita | Termina cuando |
 |---|---|---|
 | 1. Utilidades de evaluación | — | Hecho en W2-02 |
-| 2. EDA de calidad (E1, E2) | Parquet del piloto (200 partidas) | Anomalías entregadas a `data` |
+| 2. Features y notebook de EDA | Datos sintéticos | Hecho en W2-04 |
+| 2b. EDA de calidad (E1, E2) | Parquet del piloto (200 partidas) | Anomalías entregadas a `data` |
 | 3. Spike de stacks | ~2 000 partidas de un parche, runas, Data Dragon | 13 casos con veredicto |
 | 4. EDA completo (E3–E7) | ≥ 3 parches | Segmentos y mínimos de muestra decididos |
 | 5. Modelos 1 y 3 | Paso 4 | Superan al baseline, o se documenta que no |
@@ -292,12 +293,12 @@ Ninguna en esta tarea. Se pedirán al gerente cuando empiece cada bloque.
 | 7. Modelos 2 y 6 | Pasos 5 y 6 | Resultados con IC y límites |
 | 8. Modelo 4 | Paso 3 | Solo casos inferibles, o se descarta |
 
-## 9. Preguntas abiertas
+## 9. Preguntas resueltas
 
-1. **Criterio 1 del spike cuando la estadística es ~0.** A) Evaluar el error relativo solo en frames
-   con un valor mínimo, fijado antes de mirar los casos (propuesta: 50 en AP). B) Usar error absoluto.
-   Recomiendo A: conserva el umbral del 5 % del ADR. Decide `architect`.
-2. **Quién descarga Data Dragon.** A) `ingestion`, en la carpeta de datos, por versión. B) `ml`, dentro
-   del notebook. Recomiendo A: se baja una vez y lo usan todos.
-3. **Qué parches descargar.** A) 16.22, 16.23 y 16.24, en partes similares. B) Solo el actual y esperar
-   a los siguientes. Recomiendo A: permite el split desde el primer día sin cruzar de temporada.
+Detalle en `docs/coordination/decisions.md`.
+
+1. **Criterio 1 del spike con estadística ~0**: solo frames con un valor mínimo (50 en AP).
+2. **Data Dragon**: lo descarga `ingestion` (ADR 0003 §6).
+3. **Runas**: `perks` entra en `MatchParticipant`.
+
+Pendiente del usuario: qué parches descargar. Recomendado: tres consecutivos.
