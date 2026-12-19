@@ -15,6 +15,9 @@ dev = [
   "mypy>=1.11",
   "pre-commit>=3.8",
   "pip-audit>=2.7",
+  "pandas-stubs>=2.2",
+  "types-openpyxl>=3.1",
+  "ipykernel>=6.29",
 ]
 
 [tool.uv.workspace]
@@ -47,8 +50,13 @@ strict = true
 plugins = ["pydantic.mypy"]
 files = ["packages/*/src", "services/*/src"]
 
+# Librerías sin anotaciones de tipos
+[[tool.mypy.overrides]]
+module = ["lightgbm.*", "mlflow.*", "pyarrow.*", "sklearn.*", "statsmodels.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
-testpaths = ["packages", "services"]
+testpaths = ["packages", "services", "tests"]
 addopts = "--import-mode=importlib --cov --cov-report=term-missing"
 
 [tool.coverage.run]

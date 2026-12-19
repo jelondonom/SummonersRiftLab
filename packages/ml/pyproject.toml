@@ -5,6 +5,15 @@ description = "Entrenamiento y evaluación de modelos."
 requires-python = ">=3.12"
 dependencies = [
   "srl-features",
+  "srl-schemas",
+  "numpy>=2",
+  "pandas>=2.2",
+  "matplotlib>=3.9",
+  "openpyxl>=3.1",
+  "scikit-learn>=1.5",
+  "statsmodels>=0.14",
+  "lightgbm>=4.5",
+  "mlflow-skinny>=3.18,<4",
 ]
 
 [build-system]

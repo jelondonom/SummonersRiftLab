@@ -25,6 +25,15 @@ Rama: feat/<agente>-<ID>-<slug>
 Termina con el INFORME en el formato de tu prompt, incluido el link del PR.
 ```
 
+## Entrega (obligatoria)
+Al terminar o bloquearte, entrega siempre dos bloques `~~~~markdown` listos para copiar:
+1. El INFORME completo.
+2. Título y cuerpo del PR (`.github/pull_request_template.md`).
+
+Si subiste una rama, añade una línea por PR:
+`PR #<número> · <título> · <enlace> · CI: verde / rojo / corriendo`.
+Sin `gh`, el enlace es `https://github.com/jelondonom/SummonersRiftLab/pull/new/<rama>`.
+
 ## Secretos
 - La Riot API key **no** está en las sesiones de los agentes. Ningún agente la pide en el chat.
 - Las pruebas usan fixtures grabadas y anonimizadas. Las llamadas reales irán por un canal
