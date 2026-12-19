@@ -29,11 +29,12 @@ just reset                    # PELIGRO: detiene y BORRA los volúmenes (Postgre
 ## URLs locales
 | Servicio | URL | Credenciales (solo desarrollo) |
 |---|---|---|
-| Postgres | `postgresql://srl:srl@127.0.0.1:5433/srl` | `srl` / `srl` |
+| Postgres (escritor) | `postgresql://srl:srl@127.0.0.1:5433/srl` | `srl` / `srl` |
+| Postgres (lector, API) | `postgresql://srl_api:srl_api@127.0.0.1:5433/srl` | `srl_api` / `srl_api` |
 | MLflow | http://127.0.0.1:5000 | sin login |
 | API | http://127.0.0.1:8000/health (docs en `/docs`) | sin login |
 
-Los puertos y credenciales se cambian en `infra/.env` (`POSTGRES_*`, `MLFLOW_PORT`).
+Los puertos y credenciales se cambian en `infra/.env` (`POSTGRES_*`, `DB_READER_*`, `MLFLOW_PORT`).
 El compose no lee el `.env` de la raíz, que es el de la aplicación (ahí va la Riot API key).
 
 Postgres usa el **5433** porque el 5432 suele estar ocupado por otra instalación u otro proyecto.
@@ -42,6 +43,14 @@ Si cambias el puerto o las credenciales, actualiza también `DATABASE_URL` en el
 ## API
 El compose construye `infra/api/Dockerfile` (contexto: la raíz del repo) y la publica en `127.0.0.1:8000`.
 Se configura en `infra/.env` (`API_PORT`, `SRL_API_*`).
+
+Al hacer `just up`, en este orden:
+1. `migrate` aplica las migraciones con el usuario escritor.
+2. `db-roles` crea el usuario de solo lectura (`infra/postgres/reader.sql`).
+3. La API arranca con ese usuario.
+
+`/health` dice que la API vive. `/ready` da 503 hasta que se cargue una publicación de datos.
+Si algo falla: `just logs migrate` o `just logs db-roles`.
 
 El contenedor y `just api` usan el puerto 8000: no los corras a la vez.
 El contenedor no recarga al editar código; para desarrollar la API usa `just api`.
