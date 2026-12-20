@@ -327,3 +327,14 @@ def test_settings_errors_hide_values(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValidationError) as caught:
         RiotSettings(_env_file=None)  # type: ignore[call-arg]
     assert "canary" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["", "   ", "canary-ke\ny", "canary key", "canary-kéy", "canary-key\u2019", "canary_key"],
+)
+def test_badly_copied_key_is_rejected_without_showing_it(key: str) -> None:
+    with pytest.raises(ValidationError) as caught:
+        RiotSettings(riot_api_key=SecretStr(key), _env_file=None)  # type: ignore[call-arg]
+    text = "".join(traceback.format_exception(caught.value)) + repr(caught.value)
+    assert "canary" not in text

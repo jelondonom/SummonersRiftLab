@@ -2,12 +2,9 @@
 
 from enum import StrEnum
 
+from srl_schemas.platform import Platform
 
-class Platform(StrEnum):
-    """Servidores soportados por el proyecto."""
-
-    LAN = "la1"
-    LAS = "la2"
+__all__ = ["Platform", "Region", "platform_url", "regional_url"]
 
 
 class Region(StrEnum):
