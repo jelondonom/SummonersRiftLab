@@ -1,99 +1,77 @@
-# Plan del crawler (W2-05)
+# Ingesta (`srl_ingestion`)
 
 Dueño: `ingestion`. Contratos: ADR 0002 §3 y §6, ADR 0003 §6, `docs/coordination/decisions.md`.
-Estado: **plan**. No hay código del crawler todavía: espera a `srl_schemas` (W1-02).
+Estado: **construido con HTTP simulado**. Nunca ha hablado con Riot: eso lo prueba el piloto.
 
-## Módulos
+## Uso
 
-| Archivo en `srl_ingestion/` | Hace |
-|---|---|
-| `__main__.py` | Punto de entrada. Único sitio que lee `SRL_DATA_DIR` |
-| `state.py` | SQLite `state/ingestion.sqlite` |
-| `storage.py` | Redacta, valida y escribe en `raw/` o `quarantine/` |
-| `players.py` | league-v4: fotos de Emerald+ |
-| `crawler.py` | PUUID → IDs → `match` + `timeline` |
-| `static_data.py` | Data Dragon (cliente HTTP aparte, sin key) |
-| `verify.py` | `verify_raw`: conteos sobre los archivos |
+Desde la raíz del clon que tiene la key (H-01). La key la lee solo `RiotSettings` desde `.env`.
 
-## Flujo
-
-1. **Jugadores.** Por cada plataforma y cola: Master, Grandmaster, Challenger; luego Emerald y
-   Diamond (I–IV), página a página hasta una lista vacía. Cada respuesta se guarda como foto con
-   fecha (`2026-12-19_RANKED_SOLO_5x5_EMERALD_II_p0001`). Si la foto del día existe, se relee.
-2. **IDs.** Por jugador: `get_match_ids` con `start_time = scanned_until`, sumando 100 a `start`
-   hasta recibir menos de 100. IDs y `scanned_until` (hora de inicio de la búsqueda − 2 h) se
-   guardan en la misma transacción. Se descartan los IDs sin prefijo `LA1_` / `LA2_`.
-3. **Partidas.** Por cada ID pendiente: pide `match` y `timeline` solo si su archivo no está en
-   `raw/` ni en `quarantine/`.
-
-Los pasos 2 y 3 se alternan por jugador y entre LAN y LAS. Así un piloto corto trae ambas
-plataformas y la cola de pendientes no crece sin límite. Las llamadas van una tras otra: el límite
-de 100 cada 2 min no da para más.
-
-## Estado
-
-| Tabla | Columnas | Clave primaria |
-|---|---|---|
-| `player_scan` | `platform`, `queue`, `puuid`, `scanned_until` | (`platform`, `queue`, `puuid`) |
-| `match_queue` | `match_id`, `status` (`pending` / `skipped`), `reason` | `match_id` |
-
-- Modo exclusivo (`PRAGMA locking_mode=EXCLUSIVE`): un segundo crawler falla al arrancar.
-- El archivo en disco es el checkpoint de las partidas. Borrar el SQLite solo repite búsquedas.
-
-## Guardar un documento
-
-1. `redact()` sobre el JSON.
-2. Validar **siempre** con `RawRecord[Modelo]` (H-06).
-3. `dump_raw` → archivo `.tmp` en la misma carpeta → `os.replace`.
-4. Raíz: `<data_dir>/raw` si valida, `<data_dir>/quarantine` si no.
-
-En league-v4 se valida entrada por entrada: a `raw/` van las válidas y a `quarantine/` las demás.
-
-## Errores
-
-| Caso | Acción |
-|---|---|
-| `RiotAuthError` | Detener. Insistir arriesga la key |
-| `RiotRateLimitError` | Detener. Se reanuda más tarde |
-| `RiotNotFoundError` | `skipped` y seguir |
-| `RiotRequestError` | Omitir, registrar y seguir |
-| `RiotUnavailableError` (incluye 5xx y timeout) | Dejar pendiente y seguir |
-| 20 fallos de validación seguidos | Detener: Riot cambió el formato |
-
-Los logs llevan conteos, método, estado y ruta del campo que falló. Nunca PUUID, nombres, IDs de
-partida ni el error de Pydantic completo (tampoco `errors()`).
-
-## Opciones de línea de comandos
+```powershell
+uv run python -m srl_ingestion crawl --max-matches 200 --max-pages 1   # piloto
+uv run python -m srl_ingestion static                                  # Data Dragon
+uv run python -m srl_ingestion verify                                  # conteos
+uv run python -m srl_ingestion revalidate                              # tras corregir un modelo
+```
 
 | Opción | Uso |
 |---|---|
-| `--data-dir` | Por defecto, `SRL_DATA_DIR` o `data/` |
-| `--max-matches` | Piloto de 200 |
-| `--since` | Fecha mínima, para limitar a los parches elegidos |
+| `--data-dir` | Por defecto, la variable de entorno `SRL_DATA_DIR` o `data/` en la carpeta actual |
+| `--max-matches` | **Total** de partidas completas en disco, no las de esta ejecución |
+| `--max-pages` | Páginas de league por división. Sin él se descarga la escalera entera antes de la primera partida |
+| `--since` | `AAAA-MM-DD`. Por defecto, hace 14 días: el elo de una foto no vale para más (ADR 0003) |
+| `--platform`, `--queue` | `la1 la2` y `solo flex`. Por defecto, todo |
 
-La key la lee `RiotSettings` desde el `.env` del clon que ejecuta (H-01). El crawler no la toca.
+`SRL_DATA_DIR` se lee del entorno, **no** del `.env`: `$env:SRL_DATA_DIR = "C:/srl-data"`.
 
-## Pasos de construcción
+Código de salida `2`: hay que mirar algo antes de reanudar (key, límite, formato, disco u otro
+proceso abierto). `130`: cortado con Ctrl+C.
 
-1. `srl_riot_client.routing` importa `Platform` de `srl_schemas.platform`.
-2. `state.py` y `storage.py`, con tests en `tmp_path`.
-3. `players.py` y `crawler.py`, con `httpx.MockTransport`.
-4. `static_data.py` (necesita `httpx` declarado en `srl-ingestion`).
-5. `verify.py`.
+## Módulos
 
-## Pruebas
-
-| Caso | Esperado |
+| Archivo | Hace |
 |---|---|
-| Cortar y reanudar | cada `match` y `timeline` se pide una sola vez (CT-21) |
-| Hay `match` sin `timeline` | solo se pide el `timeline` |
-| Mismo jugador en SOLO y FLEX | `scanned_until` independiente (CT-22) |
-| Valor canario en un documento inválido | no aparece en logs ni en el traceback |
-| Redacción | ninguna clave de `REDACTED_KEYS` llega a disco |
-| `verify_raw` | cuenta duplicados, incompletas, ilegibles y cuarentena (CT-23) |
+| `__main__.py` | Línea de comandos. Único sitio que lee `SRL_DATA_DIR` |
+| `state.py` | SQLite `state/ingestion.sqlite` |
+| `validation.py` | Valida con `RawRecord[...]` y describe errores sin datos |
+| `storage.py` | Redacta y escribe en `raw/` o `quarantine/` |
+| `players.py` | league-v4: fotos de Emerald+ |
+| `crawler.py` | PUUID → IDs → `match` + `timeline` |
+| `static_data.py` | Data Dragon (cliente HTTP aparte, sin key) |
+| `verify.py` | `verify_raw` |
+| `revalidate.py` | Salida de la cuarentena, sin red |
 
-## Pendiente para el piloto
+## Flujo
 
-- Listar las **claves** (no los valores) que Riot envía y los modelos no tienen (H-11).
+1. **Jugadores.** Por cola y plataforma: Master, Grandmaster, Challenger; luego Emerald y Diamond
+   (I–IV) hasta una página vacía. Cada respuesta es una foto con fecha; la del día se relee.
+2. **IDs.** Por jugador, alternando LAN y LAS: primero los nunca buscados, mezclados por hash.
+3. **Partidas.** Tras cada búsqueda, hasta 10 pendientes, las más recientes primero. Así un piloto
+   corto reparte la muestra entre muchos jugadores.
+
+Una ejecución recorre a cada jugador una vez. Para seguir, se vuelve a lanzar.
+
+## Reglas
+
+- El archivo en disco es el checkpoint: en `raw/` o `quarantine/`, no se vuelve a pedir.
+- Borrar el SQLite solo repite búsquedas. También es la forma de ampliar `--since` hacia atrás.
+- league-v4: la página entera va a `raw/` si es una lista; se valida **entrada por entrada** y
+  `srl_data` debe hacer lo mismo. A `quarantine/` solo va un documento roto.
+- 20 documentos seguidos sin validar **del mismo tipo** detienen el crawler.
+- Los logs llevan conteos, método, estado y ruta del campo. Nunca PUUID, nombres ni IDs de partida.
+
+| Error de Riot | Acción |
+|---|---|
+| 401, 403 | Detener |
+| 429 agotado | Detener y reanudar más tarde |
+| 404 u otro 4xx | La partida no se vuelve a pedir; el jugador no se anota |
+| 5xx, timeout, red | Queda pendiente para la próxima ejecución |
+
+## Piloto
+
+- Revisar `unmodeled_keys` de `verify`: un campo personal nuevo se añade a `REDACTED_KEYS` y se borra
+  lo descargado (H-11).
+- `fields_never_seen` debe estar vacío.
+- No lanzar antes de que `REDACTED_KEYS` incluya `leaguePoints`, `wins` y `losses`.
 - Medir el peso en disco.
-- Revisar si conviene detenerse tras muchos `RiotUnavailableError` seguidos (p. ej. sin red).
+- Sin red, el crawler no se detiene solo: deja todo pendiente. Cortar con Ctrl+C.

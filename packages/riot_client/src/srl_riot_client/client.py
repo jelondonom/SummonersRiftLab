@@ -103,7 +103,7 @@ class RiotClient:
             {1: settings.requests_per_second, 120: settings.requests_per_two_minutes}
         )
         self._http = httpx.AsyncClient(
-            headers={"X-Riot-Token": settings.riot_api_key.get_secret_value().strip()},
+            headers={"X-Riot-Token": settings.riot_api_key.get_secret_value()},
             timeout=TIMEOUT_SECONDS,
             follow_redirects=False,  # una redirección se llevaría la key a otro host
             transport=transport,
