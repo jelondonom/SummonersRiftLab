@@ -13,13 +13,13 @@ los PRs de código.
 | H-03 | Media | Los checks de seguridad no son obligatorios para fusionar | usuario | abierto |
 | H-04 | Media | Actions fijadas por tag, no por SHA | security / qa | **resuelto** (PR #6 y #13) |
 | H-05 | Media | Los hooks de pre-commit no están instalados | usuario | **resuelto** |
-| H-06 | Media | Los errores de Pydantic muestran el PUUID y los nombres | data + ingestion | corregido en su rama; se cierra al fusionar W1-02 |
-| H-07 | Media | El traceback de httpx muestra la URL con el PUUID | ingestion | corregido en su rama; se cierra al fusionar W1-03 |
+| H-06 | Media | Los errores de Pydantic muestran el PUUID y los nombres | data + ingestion | **resuelto** (PR #28) |
+| H-07 | Media | El traceback de httpx muestra la URL con el PUUID | ingestion | **resuelto** (PR #29) |
 | H-08 | Media | Los agentes con acceso a `raw/` pueden volcar PUUID en su sesión | gerente | abierto |
 | H-09 | Baja | gitleaks no detectaba la key en texto suelto; pip-audit omitía las dependencias de desarrollo | security | **resuelto** |
 | H-10 | Baja | Imágenes por tag, MLflow sin hashes; Dependabot no cubre Docker ni npm | devops | Dependabot **resuelto** (PR #15); digests y hashes, antes del deploy |
-| H-11 | Baja | `redact()` es una lista negra: un campo personal nuevo se guardaría | architect + ingestion | abierto |
-| H-12 | Baja | Datos crudos fuera de `/data` no están ignorados; sin plazo de borrado | gerente + architect | abierto |
+| H-11 | Baja | `redact()` es una lista negra: un campo personal nuevo se guardaría | architect + ingestion | se cierra al revisar `unmodeled_keys` en el piloto |
+| H-12 | Baja | Datos crudos fuera de `/data` no están ignorados; sin plazo de borrado | gerente + architect | **resuelto**; sigue en H-19 y H-20 ([revisión](W2-03-W2-05-revision.md)) |
 
 ## H-01 — Alta — `.env` legible por los agentes
 - **Evidencia:** el `README.md` raíz pide copiar `.env.example` a `.env` en el repo y poner ahí la

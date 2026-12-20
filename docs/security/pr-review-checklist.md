@@ -90,6 +90,15 @@ Contexto: [threat model](../threat-model.md) · [hallazgos W1-06](W1-06-hallazgo
 - [ ] 🔴 Sin métricas por jugador que funcionen como MMR o ranking.
 - [ ] Solo se cargan modelos propios (pickle ejecuta código).
 
+## 10. Crawler y limpieza (`ingestion`, `data`)
+- [ ] 🔴 Todo pasa por `redact()` antes de tocar disco, también en `quarantine/`.
+- [ ] 🔴 Ninguna columna nueva de `clean/` sale de un dato personal. El esquema sigue siendo `strict`.
+- [ ] 🔴 La sal no sale de `private/`: ni en logs, ni en errores, ni en `clean/`.
+- [ ] 🔴 Logs e informes: solo conteos, método, estado y nombres de campo conocidos.
+- [ ] 🔴 Ninguna función recibe `player_key` para devolver las partidas de una persona.
+- [ ] 401 y 403 detienen el proceso.
+- [ ] Un documento raro se aparta; no frena a los demás.
+
 ## Severidades
 
 | Nivel | Significado | Acción |

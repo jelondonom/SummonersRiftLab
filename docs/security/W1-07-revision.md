@@ -29,6 +29,8 @@ La pila HTTP real importa: `MockTransport` no ejecuta `httpcore`, que es quien a
 
 ## Hallazgos nuevos
 
+**Estado (2026-12-20):** todos resueltos. Comprobado en la [revisión de W2-03 y W2-05](W2-03-W2-05-revision.md).
+
 | ID | Severidad | Hallazgo | Dueño | Cuándo |
 |---|---|---|---|---|
 | H-16 | Baja | El `repr` de los modelos muestra el PUUID, el nombre y el payload | data | antes del piloto |

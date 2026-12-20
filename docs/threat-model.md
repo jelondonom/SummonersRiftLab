@@ -1,9 +1,9 @@
 # Threat model (STRIDE) — v1
 
-- Base: ADR 0002 (estado *propuesto*, rama `feat/architect-W1-01-contratos-ingesta`, commit `c5a450e`).
-  Si el ADR cambia antes del merge, se revisa este documento.
+- Base: ADR 0002 (ingesta) y ADR 0003 (almacenamiento). Código comprobado en `2c70fde`.
 - Alcance: ingesta y entorno de desarrollo (F1). La API, la web y el deploy se anotan como pendientes.
-- Hallazgos con severidad y dueño: [`security/W1-06-hallazgos.md`](security/W1-06-hallazgos.md).
+- Hallazgos con severidad y dueño: [`W1-06`](security/W1-06-hallazgos.md) y
+  [`W2-03 y W2-05`](security/W2-03-W2-05-revision.md).
 - Se revisa al cerrar cada fase.
 
 ## Qué protegemos
@@ -41,24 +41,26 @@ Estado: **hecho** (existe y se comprobó) · **diseño** (lo exige el ADR, falta
 | T1 | Información | Un agente lee la key del `.env` | Key solo en un clon aparte (ADR §9) + regla `deny` | pendiente: H-01 |
 | T2 | Información | La key llega a procesos que no la necesitan | Sin `dotenv-load`; el compose usa `infra/.env` | hecho (H-02) |
 | T3 | Información | La key llega al repo | `.gitignore`, gitleaks, hook `riot-api-key` en local y CI | hecho |
-| T4 | Información | La key sale en logs, errores o URL | `SecretStr`, solo cabecera `X-Riot-Token`, sin redirecciones | diseño |
-| T5 | Información | El PUUID o el nombre sale en un traceback | `hide_input_in_errors`, `raise … from None` | listo en las ramas W1-02 y W1-03 (H-06, H-07); falta el crawler |
-| T6 | Información | El PUUID sale de la carpeta cruda | `srl_data` no lo escribe en Parquet (ADR §7) | diseño |
+| T4 | Información | La key sale en logs, errores o URL | `SecretStr`, solo cabecera `X-Riot-Token`, sin redirecciones | hecho |
+| T5 | Información | El PUUID o el nombre sale en un traceback | `hide_input_in_errors`, `raise … from None` | hecho (H-06, H-07); 20 casos de fallo con el crawler |
+| T6 | Información | El PUUID sale de la carpeta cruda | `srl_data` escribe `player_key` (HMAC con sal local), nunca el PUUID | hecho; la sal fuera de `/data`: H-20 |
 | T7 | Información | Riot añade un campo personal nuevo y se guarda | `redact()` + revisión de claves en el piloto | pendiente: H-11 |
 | T8 | Información | Fixture o notebook con jugadores reales | Fixtures sintéticos, hook `puuid-real` | hecho (parcial: solo ve PUUID con su etiqueta) |
 | T9 | Información | Un agente imprime registros de jugadores en su sesión | Leer con código, mostrar solo conteos | pendiente: H-08 |
 | T10 | Información | Un agregado con pocas partidas delata a alguien | Mínimo de partidas en el ADR de la API | pendiente (ola 3) |
-| T11 | Manipulación | JSON inesperado o corrupto de Riot | Validación Pydantic, cuarentena, parada tras 20 fallos | diseño |
-| T12 | Manipulación | Una clave externa escribe fuera de `raw/` | `raw_path` solo acepta `[A-Za-z0-9_-]+`, con `fullmatch` | diseño |
-| T13 | Manipulación | Archivo a medias tras un corte | `.tmp` + `os.replace` | diseño |
+| T11 | Manipulación | JSON inesperado o corrupto de Riot | Validación Pydantic, cuarentena, parada tras 20 fallos | hecho; un texto mal formado frena el crawler: H-21 |
+| T12 | Manipulación | Una clave externa escribe fuera de `raw/` | `raw_path` solo acepta `[A-Za-z0-9_-]+`, con `fullmatch` | hecho |
+| T13 | Manipulación | Archivo a medias tras un corte | `.tmp` + `os.replace`; `_build.json` se escribe al final | hecho |
 | T14 | Manipulación | Un PR con secretos o CVE llega a `main` | Checks de seguridad obligatorios | pendiente: H-03 |
-| T15 | Suplantación | Host falso o redirección roba la key | HTTPS, hosts fijos por enum, sin redirecciones | diseño |
+| T15 | Suplantación | Host falso o redirección roba la key | HTTPS, hosts fijos por enum, sin redirecciones | hecho |
 | T16 | Suplantación | Una web ajena llama a MLflow local | Puertos en `127.0.0.1`; MLflow rechaza `Host` y `Origin` ajenos | hecho |
-| T17 | Repudio | No se sabe qué se descargó ni cuándo | `fetched_at` en cada archivo; `IngestReport` sin PII | diseño |
-| T18 | Servicio | Se agota la cuota o Riot bloquea la key | Limitador, `Retry-After`, un proceso por key, parada ante 401/403 | diseño |
+| T17 | Repudio | No se sabe qué se descargó ni cuándo | `fetched_at` en cada archivo; `IngestReport` sin PII | hecho; leer el informe antes de pegarlo: H-18 |
+| T18 | Servicio | Se agota la cuota o Riot bloquea la key | Limitador, `Retry-After`, un proceso por key, parada ante 401/403 | hecho |
 | T19 | Servicio | El crudo llena el disco | Piloto de 200 partidas para medir | diseño |
 | T20 | Privilegios | Dependencia o action maliciosa | Lockfile con hashes, pip-audit, actions por SHA, CodeQL | hecho; digests y hashes de imágenes antes del deploy: H-10 |
 | T21 | Privilegios | Un artefacto de modelo ejecuta código al cargarse (pickle) | Cargar solo modelos propios | regla para la ola 3 |
+| T22 | Información | Los datos de una persona vuelven tras borrarlos | Orden `forget` con exclusión permanente | pendiente: H-19 |
+| T23 | Información | Se vuelve a identificar a alguien desde `clean/` (`match_id` es público) | `clean/` no se publica ni se comparte; `player_key` y `match_id` no llegan a la API | hecho en el esquema de la API; regla para lo demás |
 
 ## Fuera de alcance por ahora
 
@@ -66,7 +68,7 @@ Estado: **hecho** (existe y se comprobó) · **diseño** (lo exige el ADR, falta
 |---|---|
 | Rate limiting propio, errores, CORS por entorno, `/docs` público, HSTS, ZAP | Ola 3 (F4) |
 | CSP y cabeceras de la web, Trivy, secretos del proveedor | Ola 4 (F5–F6) |
-| RSO, opt-in, borrado a petición del jugador | F7 |
+| RSO y opt-in | F7 |
 
 ## Riesgos aceptados
 
