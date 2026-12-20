@@ -23,6 +23,11 @@
 | 2026-12-19 | ingestion | Entrada inválida de league | Página completa en `raw/`; validar por entrada | No |
 | 2026-12-19 | backend | ¿Arrancar sin `DATABASE_URL`? | Sí por ahora; exigirla cuando haya endpoints | No |
 | 2026-12-19 | ml | Generador sintético propio | Se conserva para EDA y tests; `make_sample` con 3 parches | No |
+| 2026-12-20 | architect | ¿Poner al día LP y borrado del crudo en el ADR 0002? | Sí, junto con H-19 | No |
+| 2026-12-20 | backend | ETag de `/v1/meta` | Usar `loaded_at` y enmendar el ADR 0004 | No |
+| 2026-12-20 | backend | ¿Rechazar segmentos incoherentes al cargar? | Sí | No |
+| 2026-12-20 | ml, backend | ¿Cómo se marcan los datos sintéticos? | Sufijo `-synthetic`; el cargador los rechaza en producción | No |
+| 2026-12-20 | qa | Partida en cuarentena en `build_clean` (R-03) | Sigue como descartada; en el piloto mirar `quarantined_files` | No |
 
 ## Pendiente del usuario
 - Personal key de Riot y clon aparte (K-01).

@@ -22,19 +22,24 @@ Estados: pendiente · en curso · bloqueado · en revisión · hecho
 | W3-02, W3-04a | Base de la API y base de datos | backend |
 | W3-06a, b | API en el compose, conectada a Postgres | devops |
 | W4-01, W4-02 | Web, gráficas y tests | frontend |
+| W2-03, W3-03 | Limpieza, almacenamiento y modelos de la API | data |
+| W2-05, I-01 | Crawler, Data Dragon, `verify_raw`, `revalidate` | ingestion |
+| W3-04b | Cargador y endpoints `/v1` | backend |
+| W3-05 | Publicación de resultados sintéticos | ml |
+| W3-07a, b | Tests de contrato ingestion-data | qa |
 
 ## En curso o siguiente (sin API key)
 
 | ID | Tarea | Agente | Depende de | Estado |
 |---|---|---|---|---|
-| W3-03 | `srl_schemas/api.py`, redacción de LP, H-16, D-01 | data | — | en curso |
-| W2-03 | Layout, pandera, `make_sample`, `build_clean` | data | W3-03 | pendiente |
-| W2-05 | Crawler, Data Dragon, `verify_raw`, `revalidate`, H-17, I-01, I-02 | ingestion | — | en curso |
-| W3-04b | Cargador, endpoints `/v1`, `openapi.json` | backend | W3-03 | pendiente |
-| W3-05 | Publicación de resultados sintéticos | ml | W2-03, W3-03 | pendiente |
-| W4-03 | Tipos generados y web conectada a la API | frontend | W3-04b | pendiente |
-| W3-06c | Web en el compose | devops | W4-03 | pendiente |
-| W3-07 | Tests de contrato y e2e completo | qa | W3-05, W4-03 | pendiente |
+| W4-03 | Tipos generados y web conectada a la API | frontend | — | pendiente |
+| W3-06c | Cargador y web en el compose, variables nuevas | devops | W4-03 (la web) | pendiente |
+| W1-01c | Borrado de una persona (H-19), ETag, LP y crudo en los ADR | architect | — | pendiente |
+| H-18 | H-18, H-21 y R-01 | ingestion | — | pendiente |
+| W3-04c | ETag, segmentos y rechazo de sintéticos | backend | — | pendiente |
+| W2-03b | Tests más rápidos y diccionario (league) | data | — | pendiente |
+| H-19 | Orden `forget` | ingestion, data | W1-01c | pendiente |
+| W3-07 | e2e completo | qa | W4-03 | pendiente |
 | W3-08 | ZAP y Trivy | security | W3-06c | pendiente |
 
 ## Con API key (usuario)
@@ -42,6 +47,6 @@ Estados: pendiente · en curso · bloqueado · en revisión · hecho
 | ID | Tarea | Quién | Depende de |
 |---|---|---|---|
 | K-01 | Personal key y clon aparte con su `.env` | usuario | — |
-| K-02 | Piloto de 200 partidas | usuario | W2-05, K-01 |
-| K-03 | Descarga de 20 000 partidas | usuario | K-02 |
+| K-02 | Piloto de 200 partidas | usuario | K-01 |
+| K-03 | Descarga de 20 000 partidas | usuario | K-02 | Piloto de 200 partidas | usuario | K-01 |
 | W2-06 | Spike de stacks y modelos con datos reales | ml | K-03 (spike desde ~2 000) |

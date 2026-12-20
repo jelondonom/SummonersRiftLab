@@ -26,6 +26,9 @@ mlruns/
 *.xlsx
 *.json.gz
 *.sqlite
+*.sqlite-*
+*.tmp
+player_salt
 
 # Node
 node_modules/
