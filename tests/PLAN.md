@@ -34,9 +34,11 @@ RiotClient(MockTransport) -> redact -> RawRecord -> dump_raw -> raw_path
 
 En `tests/contract/`: `conftest.py` (payloads en camelCase, como los manda Riot, y las funciones
 de productor y consumidor), `test_raw_pipeline.py`, `test_redaction.py`, `test_paths.py`,
-`test_client.py` y `test_boundaries.py`.
+`test_client.py`, `test_boundaries.py` y
+`test_crawler_to_data.py`.
 
-Estado (W3-07a): **CT-01 a CT-17 y CT-24 escritos**. CT-18 a CT-23 esperan al crawler (W2-05).
+Estado (W3-07b): **CT-01 a CT-24 escritos**. CT-18 a CT-23 usan el crawler y `build_clean` reales:
+entre los dos solo hay una carpeta.
 
 Los payloads son la otra mitad del contrato. Un campo nuevo en un modelo no rompe los tests; un
 alias mal escrito, un campo eliminado o un obligatorio nuevo, sí.
@@ -68,16 +70,16 @@ alias mal escrito, un campo eliminado o un obligatorio nuevo, sí.
 | CT-16 | Errores 4xx, 5xx, timeout: mensaje **y traceback completo** | sin PUUID, nombre, URL ni key (A-01) |
 | CT-17 | LAN y LAS en match-v5 | consumen el mismo cupo de `americas` |
 
-### Pendientes del crawler (W2-05)
+### Crawler y limpieza (hechos)
 
 | ID | Caso | Esperado |
 |---|---|---|
 | CT-18 | Raíz que usa el productor y la que usa el consumidor | la misma (A-05) |
-| CT-19 | `.tmp`, `quarantine/`, partida sin timeline | `srl_data` no los lee |
+| CT-19 | `.tmp`, `quarantine/`, partida sin timeline | `srl_data` no usa ninguno |
 | CT-20 | Carpeta, prefijo del ID, `platform` del sobre y `platformId` | coherentes (A-06) |
-| CT-21 | Cortar y reanudar el crawler | cada `match` y `timeline` se pide una sola vez |
-| CT-22 | Mismo jugador en SOLO y FLEX | `scanned_until` independiente (A-02) |
-| CT-23 | `verify_raw` con duplicado, incompleta, ilegible y cuarentena | los cuenta |
+| CT-21 | Cortar el crawler a mitad de una escritura y reanudar | solo se repite el documento cortado |
+| CT-22 | Mismo jugador en SOLO y FLEX; entrada de league mala | `scanned_until` y tier por cola (A-02); las demás entradas sirven |
+| CT-23 | `verify_raw` con duplicado, incompleta, ilegible y cuarentena | los cuenta, y `build_clean` coincide |
 
 ### Fronteras (hecho)
 
