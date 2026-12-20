@@ -15,7 +15,7 @@ UNREACHABLE = "postgresql+psycopg://usuario:clave-falsa@127.0.0.1:1/srl"
 def test_ready_without_database(client: TestClient) -> None:
     response = client.get("/ready")
     assert response.status_code == 503
-    assert response.json()["error"]["code"] == "not_ready"
+    assert response.json()["code"] == "not_ready"
     assert response.headers["Cache-Control"] == "no-store"
 
 
@@ -26,7 +26,7 @@ def test_ready_with_unreachable_database(capsys: pytest.CaptureFixture[str]) -> 
         assert client.get("/health").status_code == 200  # el proceso sigue vivo
 
     assert response.status_code == 503
-    assert response.json()["error"]["code"] == "not_ready"
+    assert response.json()["code"] == "not_ready"
     logs = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert logs[0]["msg"] == "database_unavailable: OperationalError"
     for leak in ("clave-falsa", "usuario", "127.0.0.1"):

@@ -1,0 +1,921 @@
+{
+  "components": {
+    "schemas": {
+      "ApiError": {
+        "additionalProperties": false,
+        "description": "Único formato de error. `message` es para desarrolladores, sin detalles internos.",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "title": "ApiError",
+        "type": "object"
+      },
+      "Champion": {
+        "additionalProperties": false,
+        "description": "Fila de la lista de campeones.",
+        "properties": {
+          "champion_id": {
+            "title": "Champion Id",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "champion_id",
+          "key",
+          "name",
+          "roles"
+        ],
+        "title": "Champion",
+        "type": "object"
+      },
+      "ChampionDetail": {
+        "additionalProperties": false,
+        "description": "Ficha: la web solo ofrece los segmentos de esta lista.",
+        "properties": {
+          "champion": {
+            "$ref": "#/components/schemas/Champion"
+          },
+          "patch": {
+            "examples": [
+              "16.24"
+            ],
+            "pattern": "^\\d{1,2}\\.\\d{1,2}$",
+            "title": "Patch",
+            "type": "string"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/SegmentInfo"
+            },
+            "title": "Segments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "patch",
+          "champion",
+          "segments"
+        ],
+        "title": "ChampionDetail",
+        "type": "object"
+      },
+      "ChampionList": {
+        "additionalProperties": false,
+        "description": "Campeones de un parche.",
+        "properties": {
+          "champions": {
+            "items": {
+              "$ref": "#/components/schemas/Champion"
+            },
+            "title": "Champions",
+            "type": "array"
+          },
+          "patch": {
+            "examples": [
+              "16.24"
+            ],
+            "pattern": "^\\d{1,2}\\.\\d{1,2}$",
+            "title": "Patch",
+            "type": "string"
+          }
+        },
+        "required": [
+          "patch",
+          "champions"
+        ],
+        "title": "ChampionList",
+        "type": "object"
+      },
+      "Curve": {
+        "additionalProperties": false,
+        "description": "Curva de un campeón y, para comparar, la de todos los campeones de ese rol.",
+        "properties": {
+          "baseline": {
+            "items": {
+              "$ref": "#/components/schemas/CurvePoint"
+            },
+            "minItems": 1,
+            "title": "Baseline",
+            "type": "array"
+          },
+          "champion_id": {
+            "title": "Champion Id",
+            "type": "integer"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/CurvePoint"
+            },
+            "minItems": 1,
+            "title": "Points",
+            "type": "array"
+          },
+          "sample": {
+            "$ref": "#/components/schemas/Sample"
+          },
+          "segment": {
+            "$ref": "#/components/schemas/Segment"
+          }
+        },
+        "required": [
+          "champion_id",
+          "segment",
+          "metric",
+          "sample",
+          "points",
+          "baseline"
+        ],
+        "title": "Curve",
+        "type": "object"
+      },
+      "CurvePoint": {
+        "additionalProperties": false,
+        "description": "Percentiles de un minuto.",
+        "properties": {
+          "games": {
+            "minimum": 50.0,
+            "title": "Games",
+            "type": "integer"
+          },
+          "minute": {
+            "minimum": 0.0,
+            "title": "Minute",
+            "type": "integer"
+          },
+          "p10": {
+            "title": "P10",
+            "type": "number"
+          },
+          "p25": {
+            "title": "P25",
+            "type": "number"
+          },
+          "p50": {
+            "title": "P50",
+            "type": "number"
+          },
+          "p75": {
+            "title": "P75",
+            "type": "number"
+          },
+          "p90": {
+            "title": "P90",
+            "type": "number"
+          }
+        },
+        "required": [
+          "minute",
+          "games",
+          "p10",
+          "p25",
+          "p50",
+          "p75",
+          "p90"
+        ],
+        "title": "CurvePoint",
+        "type": "object"
+      },
+      "ErrorCode": {
+        "description": "Códigos de error de la API.",
+        "enum": [
+          "invalid_request",
+          "patch_not_found",
+          "champion_not_found",
+          "segment_not_available",
+          "rate_limited",
+          "not_ready",
+          "internal"
+        ],
+        "title": "ErrorCode",
+        "type": "string"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "Meta": {
+        "additionalProperties": false,
+        "description": "Qué hay publicado y los mínimos vigentes.",
+        "properties": {
+          "latest_patch": {
+            "examples": [
+              "16.24"
+            ],
+            "pattern": "^\\d{1,2}\\.\\d{1,2}$",
+            "title": "Latest Patch",
+            "type": "string"
+          },
+          "min_games": {
+            "default": 100,
+            "title": "Min Games",
+            "type": "integer"
+          },
+          "min_players": {
+            "default": 30,
+            "title": "Min Players",
+            "type": "integer"
+          },
+          "releases": {
+            "items": {
+              "$ref": "#/components/schemas/Release"
+            },
+            "title": "Releases",
+            "type": "array"
+          }
+        },
+        "required": [
+          "latest_patch",
+          "releases"
+        ],
+        "title": "Meta",
+        "type": "object"
+      },
+      "Metric": {
+        "description": "Valores acumulados hasta ese minuto.",
+        "enum": [
+          "gold",
+          "cs",
+          "xp",
+          "damage"
+        ],
+        "title": "Metric",
+        "type": "string"
+      },
+      "PlatformFilter": {
+        "description": "Servidor, o los dos juntos.",
+        "enum": [
+          "all",
+          "la1",
+          "la2"
+        ],
+        "title": "PlatformFilter",
+        "type": "string"
+      },
+      "Release": {
+        "additionalProperties": false,
+        "description": "Una publicación de datos de un parche.",
+        "properties": {
+          "games": {
+            "minimum": 0.0,
+            "title": "Games",
+            "type": "integer"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "patch": {
+            "examples": [
+              "16.24"
+            ],
+            "pattern": "^\\d{1,2}\\.\\d{1,2}$",
+            "title": "Patch",
+            "type": "string"
+          },
+          "release_id": {
+            "pattern": "^[a-z0-9-]{8,40}$",
+            "title": "Release Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "patch",
+          "release_id",
+          "generated_at",
+          "games"
+        ],
+        "title": "Release",
+        "type": "object"
+      },
+      "Role": {
+        "description": "Rol asignado por Riot.",
+        "enum": [
+          "TOP",
+          "JUNGLE",
+          "MIDDLE",
+          "BOTTOM",
+          "UTILITY"
+        ],
+        "title": "Role",
+        "type": "string"
+      },
+      "Sample": {
+        "additionalProperties": false,
+        "description": "Tamaño de la muestra. Por debajo del mínimo, el dato no se publica.",
+        "properties": {
+          "games": {
+            "minimum": 100.0,
+            "title": "Games",
+            "type": "integer"
+          },
+          "players": {
+            "minimum": 30.0,
+            "title": "Players",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "games",
+          "players"
+        ],
+        "title": "Sample",
+        "type": "object"
+      },
+      "Segment": {
+        "additionalProperties": false,
+        "description": "A qué grupo de partidas corresponde un dato.",
+        "properties": {
+          "patch": {
+            "examples": [
+              "16.24"
+            ],
+            "pattern": "^\\d{1,2}\\.\\d{1,2}$",
+            "title": "Patch",
+            "type": "string"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/PlatformFilter",
+            "default": "all"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/TierBand",
+            "default": "all"
+          }
+        },
+        "required": [
+          "patch",
+          "role"
+        ],
+        "title": "Segment",
+        "type": "object"
+      },
+      "SegmentInfo": {
+        "additionalProperties": false,
+        "description": "Segmento disponible y su muestra.",
+        "properties": {
+          "sample": {
+            "$ref": "#/components/schemas/Sample"
+          },
+          "segment": {
+            "$ref": "#/components/schemas/Segment"
+          }
+        },
+        "required": [
+          "segment",
+          "sample"
+        ],
+        "title": "SegmentInfo",
+        "type": "object"
+      },
+      "Spike": {
+        "additionalProperties": false,
+        "description": "Asociación observada, no causa. `delta` es el cambio en probabilidad de victoria.",
+        "properties": {
+          "ci_high": {
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Ci High",
+            "type": "number"
+          },
+          "ci_low": {
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Ci Low",
+            "type": "number"
+          },
+          "delta": {
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Delta",
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "item",
+              "level"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "median_minute": {
+            "minimum": 0.0,
+            "title": "Median Minute",
+            "type": "number"
+          },
+          "ref_id": {
+            "title": "Ref Id",
+            "type": "integer"
+          },
+          "sample": {
+            "$ref": "#/components/schemas/Sample"
+          }
+        },
+        "required": [
+          "kind",
+          "ref_id",
+          "label",
+          "median_minute",
+          "delta",
+          "ci_low",
+          "ci_high",
+          "sample"
+        ],
+        "title": "Spike",
+        "type": "object"
+      },
+      "SpikeList": {
+        "additionalProperties": false,
+        "description": "Ordenada por `median_minute`, nunca por `delta`: no es un ranking.",
+        "properties": {
+          "champion_id": {
+            "title": "Champion Id",
+            "type": "integer"
+          },
+          "segment": {
+            "$ref": "#/components/schemas/Segment"
+          },
+          "spikes": {
+            "items": {
+              "$ref": "#/components/schemas/Spike"
+            },
+            "title": "Spikes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "champion_id",
+          "segment",
+          "spikes"
+        ],
+        "title": "SpikeList",
+        "type": "object"
+      },
+      "TierBand": {
+        "description": "Tier oficial de Riot, agrupado. ALL incluye a quien no tiene tier conocido.",
+        "enum": [
+          "all",
+          "emerald",
+          "diamond",
+          "master_plus"
+        ],
+        "title": "TierBand",
+        "type": "string"
+      }
+    }
+  },
+  "info": {
+    "title": "SummonersRiftLab API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "description": "Comprobación de vida para despliegue y monitoreo.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Health"
+      }
+    },
+    "/ready": {
+      "get": {
+        "description": "Lista para recibir tráfico: la base responde y hay datos publicados.",
+        "operationId": "ready_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Ready"
+      }
+    },
+    "/v1/champions": {
+      "get": {
+        "description": "Campeones con datos en el parche, por nombre.",
+        "operationId": "list_champions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "patch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{1,2}\\.[0-9]{1,2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "examples": [
+                "16.24"
+              ],
+              "title": "Patch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChampionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List Champions",
+        "tags": [
+          "v1"
+        ]
+      }
+    },
+    "/v1/champions/{champion_id}": {
+      "get": {
+        "description": "Ficha con los segmentos que tienen muestra suficiente.",
+        "operationId": "get_champion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "champion_id",
+            "required": true,
+            "schema": {
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Champion Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "patch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{1,2}\\.[0-9]{1,2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "examples": [
+                "16.24"
+              ],
+              "title": "Patch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChampionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get Champion",
+        "tags": [
+          "v1"
+        ]
+      }
+    },
+    "/v1/champions/{champion_id}/curves": {
+      "get": {
+        "description": "Curva del campeón y la de su rol, minuto a minuto.",
+        "operationId": "get_curve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "champion_id",
+            "required": true,
+            "schema": {
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Champion Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metric",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Metric"
+            }
+          },
+          {
+            "in": "query",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Role"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tier",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TierBand",
+              "default": "all"
+            }
+          },
+          {
+            "in": "query",
+            "name": "platform",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PlatformFilter",
+              "default": "all"
+            }
+          },
+          {
+            "in": "query",
+            "name": "patch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{1,2}\\.[0-9]{1,2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "examples": [
+                "16.24"
+              ],
+              "title": "Patch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Curve"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get Curve",
+        "tags": [
+          "v1"
+        ]
+      }
+    },
+    "/v1/champions/{champion_id}/spikes": {
+      "get": {
+        "description": "Cambios de probabilidad de victoria asociados a ítems y niveles.",
+        "operationId": "get_spikes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "champion_id",
+            "required": true,
+            "schema": {
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Champion Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Role"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tier",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TierBand",
+              "default": "all"
+            }
+          },
+          {
+            "in": "query",
+            "name": "platform",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PlatformFilter",
+              "default": "all"
+            }
+          },
+          {
+            "in": "query",
+            "name": "patch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{1,2}\\.[0-9]{1,2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "examples": [
+                "16.24"
+              ],
+              "title": "Patch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpikeList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get Spikes",
+        "tags": [
+          "v1"
+        ]
+      }
+    },
+    "/v1/meta": {
+      "get": {
+        "description": "Qué hay publicado y los mínimos vigentes.",
+        "operationId": "get_meta",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get Meta",
+        "tags": [
+          "v1"
+        ]
+      }
+    }
+  }
+}

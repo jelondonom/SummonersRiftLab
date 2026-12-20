@@ -11,7 +11,7 @@ PREFLIGHT = {"Access-Control-Request-Method": "GET"}
 def test_cors_allows_only_configured_origin(client: TestClient) -> None:
     allowed = client.get("/health", headers={"Origin": ORIGIN})
     assert allowed.headers["access-control-allow-origin"] == ORIGIN
-    assert allowed.headers["access-control-expose-headers"] == "X-Request-ID"
+    assert allowed.headers["access-control-expose-headers"] == "X-Request-ID, Retry-After"
     assert "access-control-allow-credentials" not in allowed.headers
 
     other = client.get("/health", headers={"Origin": "https://evil.example.com"})

@@ -2,8 +2,11 @@
 
 from collections.abc import Callable
 
+import pytest
 from fastapi.testclient import TestClient
+from srl_api.config import Settings
 from srl_api.main import app as default_app
+from srl_api.main import create_app
 
 
 def test_health(client: TestClient) -> None:
@@ -51,6 +54,13 @@ def test_module_app_exposes_health() -> None:
     assert "/health" in default_app.openapi()["paths"]
 
 
-def test_lifespan_passes_through_middlewares(client: TestClient) -> None:
-    with client:
+def test_production_refuses_to_start_without_database() -> None:
+    app = create_app(Settings())
+    with pytest.raises(RuntimeError, match="DATABASE_URL"), TestClient(app):
+        pass
+
+
+def test_local_starts_without_database() -> None:
+    app = create_app(Settings(environment="local"))
+    with TestClient(app, base_url="http://localhost") as client:
         assert client.get("/health").status_code == 200
