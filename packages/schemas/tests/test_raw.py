@@ -156,3 +156,45 @@ def test_raw_path(tmp_path: Path) -> None:
 def test_raw_path_rejects(tmp_path: Path, key: str) -> None:
     with pytest.raises(ValueError, match="clave"):
         raw_path(tmp_path, RawKind.MATCH, Platform.LAN, key)
+
+
+@pytest.mark.parametrize(
+    ("kind", "fixture"),
+    [(RawKind.LEAGUE_ENTRIES, "league_entries_payload"), (RawKind.LEAGUE_APEX, "apex_payload")],
+)
+def test_league_results_never_reach_disk(
+    kind: RawKind, fixture: str, request: pytest.FixtureRequest
+) -> None:
+    payload = redact(request.getfixturevalue(fixture))
+
+    text = gzip.decompress(dump_raw(_record(kind, payload)))
+
+    for key in (b"leaguePoints", b"wins", b"losses"):
+        assert key not in text
+
+
+def test_redacted_keys_do_not_break_models() -> None:
+    aliases = {
+        field.alias
+        for model in (Match, Timeline, LeagueEntry, ApexLeague)
+        for field in model.model_fields.values()
+    }
+
+    assert not aliases & REDACTED_KEYS
+
+
+def test_fetched_at_is_normalized_to_utc() -> None:
+    envelope = _record(RawKind.MATCH, {}).model_dump(mode="json")
+    envelope["fetched_at"] = "2026-12-19T07:00:00-05:00"
+
+    record = RawRecord[JsonValue].model_validate(envelope)
+
+    assert record.fetched_at.tzinfo is UTC
+    assert record.fetched_at == FETCHED_AT
+
+
+def test_repr_hides_payload() -> None:
+    record = _record(RawKind.MATCH, {"puuid": "puuid-canario"})
+
+    assert "puuid-canario" not in repr(record)
+    assert "puuid-canario" not in str(record)
