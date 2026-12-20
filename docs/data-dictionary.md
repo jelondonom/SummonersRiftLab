@@ -22,7 +22,7 @@ Un archivo `<data_dir>/raw/<kind>/<platform>/<key>.json.gz` por respuesta. En `q
 | `kind` | texto | nuestro | `league_entries`, `league_apex`, `match`, `timeline` | enum `RawKind` |
 | `platform` | texto | nuestro | `la1` (LAN) o `la2` (LAS) | enum `Platform` |
 | `key` | texto | nuestro | nombre del archivo: ID de partida o de página | `[A-Za-z0-9_-]+` al armar la ruta |
-| `fetched_at` | fecha y hora UTC | nuestro | cuándo se descargó (fecha de ingesta) | con zona horaria |
+| `fetched_at` | fecha y hora UTC | nuestro | cuándo se descargó (fecha de ingesta) | exige zona horaria; se convierte a UTC |
 | `payload` | JSON | Riot | respuesta sin las claves redactadas | según `kind` |
 
 El **parche** no está en el sobre: sale de `game_version`. La fecha de la foto de league-v4 sale de
@@ -147,8 +147,30 @@ Se quitan antes de escribir en disco (`redact`, a cualquier profundidad):
   `summonerName`, `summonerLevel`, `profileIcon`.
 - Conducta: `PlayerBehavior`, `causedGameEndFromIGNBSurrender`, `wasPremadeWithIGNBGameEndCauser`,
   `wasPremadeWithSevereTransgressor`, `wasSevereTransgressor`.
+- Resultados de liga: `leaguePoints`, `wins`, `losses`. Sin ellos no hay base para un ranking propio.
 
-El crudo **conserva** el PUUID y lo que no modelamos (incluidos `leaguePoints`, `wins` y `losses`).
+El crudo **conserva** el PUUID y lo que no modelamos.
+
+El `repr` de los modelos no muestra `puuid`, `game_name`, `tag_line` ni el `payload` del sobre.
 
 El texto de los errores de validación no muestra el valor recibido. `ValidationError.errors()` **sí**:
 nunca se registra ni se pega en un PR.
+
+## API y publicación (`srl_schemas.api`, ADR 0004)
+
+Solo agregados. Un campo de más es un error. `srl_ml` publica y `srl_api` responde con los mismos modelos.
+
+| Modelo | Qué es | Validación |
+|---|---|---|
+| `Segment` | `patch`, `role`, `tier` (`all`, `emerald`, `diamond`, `master_plus`), `platform` (`all`, `la1`, `la2`) | `patch` con forma `16.24` |
+| `Sample` | partidas y jugadores distintos del segmento | `games` ≥ 100, `players` ≥ 30 |
+| `SegmentInfo` | segmento disponible con su muestra | |
+| `Champion` | `champion_id`, `key` (Data Dragon), `name`, `roles` con muestra | |
+| `ChampionList`, `ChampionDetail` | lista y ficha de un parche | |
+| `CurvePoint` | `minute` y percentiles `p10`, `p25`, `p50`, `p75`, `p90` | `games` ≥ 50, `minute` ≥ 0 |
+| `Curve` | curva de un campeón y la de su rol (`baseline`); `metric` es `gold`, `cs`, `xp` o `damage` | al menos un punto en cada una |
+| `Spike`, `SpikeList` | cambio observado de probabilidad de victoria tras un ítem o nivel, con intervalo del 95 % | `delta` y límites entre -1 y 1 |
+| `Release`, `Meta` | publicaciones disponibles y mínimos vigentes | `release_id` con `[a-z0-9-]{8,40}` |
+| `ApiError` | único formato de error: `code`, `message`, `request_id` | enum `ErrorCode` |
+
+Los valores de las curvas son **acumulados** hasta el minuto.

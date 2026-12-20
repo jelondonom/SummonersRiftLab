@@ -49,7 +49,7 @@ class MatchParticipant(RiotModel):
 
     # Obligatorios
     participant_id: int  # 1..10, une con el timeline
-    puuid: str  # une con league-v4 para saber el elo
+    puuid: str = Field(repr=False)  # une con league-v4 para saber el elo
     team_id: int  # 100 o 200
     champion_id: int
     champion_name: str

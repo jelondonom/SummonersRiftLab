@@ -7,11 +7,12 @@ Funciones puras, sin disco ni red. `srl_ingestion` escribe los bytes y `srl_data
 import gzip
 import re
 import zlib
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, JsonValue
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 from srl_schemas.platform import Platform
 
@@ -33,10 +34,22 @@ REDACTED_KEYS: frozenset[str] = frozenset(
         "wasPremadeWithIGNBGameEndCauser",
         "wasPremadeWithSevereTransgressor",
         "wasSevereTransgressor",
+        # Resultados de liga: sin ellos no hay base para un ranking propio
+        "leaguePoints",
+        "wins",
+        "losses",
     }
 )
 
 _SAFE_KEY = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def _to_utc(value: datetime) -> datetime:
+    return value.astimezone(UTC)
+
+
+# Exige zona horaria y la convierte a UTC: así las fechas se comparan y agrupan sin sorpresas.
+UtcDatetime = Annotated[AwareDatetime, AfterValidator(_to_utc)]
 
 
 class RawKind(StrEnum):
@@ -58,8 +71,8 @@ class RawRecord[PayloadT](BaseModel):
     kind: RawKind
     platform: Platform
     key: str
-    fetched_at: AwareDatetime  # UTC
-    payload: PayloadT
+    fetched_at: UtcDatetime
+    payload: PayloadT = Field(repr=False)  # puede llevar PUUID
 
 
 def redact(payload: JsonValue) -> JsonValue:

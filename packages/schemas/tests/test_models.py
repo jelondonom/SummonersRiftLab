@@ -187,3 +187,25 @@ def test_models_are_frozen() -> None:
 
 def test_platforms() -> None:
     assert [platform.value for platform in Platform] == ["la1", "la2"]
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        LeagueEntry(puuid="canario", queue_type="RANKED_SOLO_5x5", tier="EMERALD", rank="II"),
+        ApexLeague.model_validate(
+            {"tier": "MASTER", "queue": "RANKED_SOLO_5x5", "entries": [{"puuid": "canario"}]}
+        ),
+        Account(puuid="canario", game_name="canario", tag_line="canario"),
+    ],
+)
+def test_repr_hides_personal_data(model: BaseModel) -> None:
+    assert "canario" not in repr(model)
+    assert "canario" not in str(model)
+
+
+def test_repr_of_match_hides_puuid(match_payload: dict[str, Any]) -> None:
+    match = Match.model_validate(match_payload)
+
+    assert "puuid-1" not in repr(match)
+    assert "puuid-1" not in str(match)
