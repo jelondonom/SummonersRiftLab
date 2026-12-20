@@ -1,5 +1,6 @@
 """Punto de entrada FastAPI: `uvicorn srl_api.main:app`."""
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -7,16 +8,19 @@ from typing import Literal
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from srl_schemas.api import ApiError, ErrorCode
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from srl_api import __version__
+from srl_api import __version__, v1
 from srl_api.config import Settings
 from srl_api.db.session import build_engine, has_published_data
-from srl_api.errors import ErrorResponse, error_response, register_error_handlers
+from srl_api.errors import error_response, register_error_handlers
 from srl_api.logs import configure_logging
 from srl_api.middleware import ErrorBoundaryMiddleware, RequestContextMiddleware
+from srl_api.ratelimit import RateLimitMiddleware
 
 DOCS_PATH = "/docs"
+logger = logging.getLogger("srl_api.startup")
 
 
 class HealthResponse(BaseModel):
@@ -32,6 +36,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Se comprueba al arrancar y no al importar: exportar OpenAPI no necesita base.
+        if engine is None and not local:
+            logger.error("DATABASE_URL es obligatoria en producción")
+            raise RuntimeError("DATABASE_URL es obligatoria en producción")
         yield
         if engine:
             engine.dispose()
@@ -46,12 +54,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if local else None,
         swagger_ui_oauth2_redirect_url=None,
         # Un solo modelo de error en OpenAPI (y en los tipos TS generados).
-        responses={"default": {"model": ErrorResponse, "description": "Error"}},
+        responses={"default": {"model": ApiError, "description": "Error"}},
     )
     register_error_handlers(app)
+    app.state.engine = engine
 
     # El último middleware añadido es el más externo.
     app.add_middleware(ErrorBoundaryMiddleware)
+    app.add_middleware(RateLimitMiddleware, per_minute=settings.rate_limit_per_minute)
     app.add_middleware(
         TrustedHostMiddleware,
         allowed_hosts=list(settings.allowed_hosts),
@@ -60,9 +70,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),
-        allow_methods=["GET"],
+        allow_methods=["GET", "HEAD"],
         allow_headers=[],
-        expose_headers=["X-Request-ID"],
+        expose_headers=["X-Request-ID", "Retry-After"],
     )
     app.add_middleware(
         RequestContextMiddleware,
@@ -80,9 +90,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def ready() -> HealthResponse | Response:
         """Lista para recibir tráfico: la base responde y hay datos publicados."""
         if engine is None or not has_published_data(engine):
-            return error_response(503, code="not_ready")
+            return error_response(503, ErrorCode.NOT_READY)
         return HealthResponse()
 
+    app.include_router(v1.router)
     return app
 
 

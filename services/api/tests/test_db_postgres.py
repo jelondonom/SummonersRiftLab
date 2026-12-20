@@ -1,8 +1,5 @@
-"""Integración con PostgreSQL real. Se salta sin `SRL_TEST_DATABASE_URL`."""
+"""Integración con PostgreSQL real. Sin `SRL_TEST_DATABASE_URL` se saltan (ver conftest)."""
 
-import os
-import uuid
-from collections.abc import Iterator
 from datetime import UTC, datetime
 
 import pytest
@@ -11,16 +8,13 @@ from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import Engine, create_engine, func, insert, make_url, select, text
+from sqlalchemy import Engine, func, insert, select, text
 from sqlalchemy.exc import IntegrityError, InternalError
 from srl_api.config import Settings
 from srl_api.db import models
 from srl_api.db.migrate import alembic_config
 from srl_api.db.session import build_engine
 from srl_api.main import create_app
-
-SERVER_URL = os.environ.get("SRL_TEST_DATABASE_URL")
-pytestmark = pytest.mark.skipif(not SERVER_URL, reason="sin SRL_TEST_DATABASE_URL")
 
 RELEASE = {
     "patch_id": 1624,
@@ -39,31 +33,6 @@ CURVE = {
     "players": 30,
     "doc": {"points": []},
 }
-
-
-@pytest.fixture
-def database_url() -> Iterator[str]:
-    """Base temporal y vacía: nunca se toca una existente."""
-    assert SERVER_URL is not None
-    name = f"srl_test_{uuid.uuid4().hex[:12]}"
-    server = create_engine(SERVER_URL, isolation_level="AUTOCOMMIT")
-    with server.connect() as connection:
-        connection.execute(text(f'CREATE DATABASE "{name}"'))
-    try:
-        yield make_url(SERVER_URL).set(database=name).render_as_string(hide_password=False)
-    finally:
-        with server.connect() as connection:
-            connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
-        server.dispose()
-
-
-@pytest.fixture
-def writer(database_url: str) -> Iterator[Engine]:
-    """Base migrada y un motor con permiso de escritura."""
-    command.upgrade(alembic_config(database_url), "head")
-    engine = create_engine(database_url)
-    yield engine
-    engine.dispose()
 
 
 def test_migration_matches_models_and_can_be_undone(database_url: str, writer: Engine) -> None:

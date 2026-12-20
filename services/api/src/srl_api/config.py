@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, SecretStr, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 
 LOCAL_WEB_ORIGIN = "http://localhost:3000"
 DATABASE_PREFIX = "postgresql+psycopg://"
@@ -25,7 +25,8 @@ class Settings(BaseModel):
     cors_origins: tuple[str, ...] = ()
     allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1")
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
-    database_url: SecretStr | None = None  # sin ella, /ready responde 503
+    database_url: SecretStr | None = None  # obligatoria al arrancar en producción
+    rate_limit_per_minute: int = Field(default=120, ge=0)  # por IP en /v1; 0 lo apaga
 
     @field_validator("database_url")
     @classmethod
@@ -80,6 +81,8 @@ class Settings(BaseModel):
             data["cors_origins"] = _split(origins)
         elif data.get("environment") == "local":
             data["cors_origins"] = (LOCAL_WEB_ORIGIN,)
+        if rate_limit := env.get("SRL_API_RATE_LIMIT"):
+            data["rate_limit_per_minute"] = rate_limit
         if database_url := env.get("DATABASE_URL"):
             data["database_url"] = database_url
         return cls.model_validate(data)

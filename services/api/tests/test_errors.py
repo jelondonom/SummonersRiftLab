@@ -38,11 +38,9 @@ def test_unhandled_error_is_generic_and_keeps_headers(
     request_id = response.headers["X-Request-ID"]
     assert response.status_code == 500
     assert response.json() == {
-        "error": {
-            "code": "internal_server_error",
-            "message": "Internal Server Error",
-            "request_id": request_id,
-        }
+        "code": "internal",
+        "message": "Internal Server Error",
+        "request_id": request_id,
     }
     assert response.headers["X-Frame-Options"] == "DENY"
     assert response.headers["access-control-allow-origin"] == ORIGIN
@@ -60,33 +58,33 @@ def test_unhandled_error_is_generic_and_keeps_headers(
 def test_validation_error_does_not_echo_input(client: TestClient) -> None:
     response = client.get("/test/typed?number=<script>")
     assert response.status_code == 422
-    error = response.json()["error"]
-    assert error["code"] == "validation_error"
-    assert error["fields"] == [{"loc": "query.number", "type": "int_parsing"}]
+    assert response.json()["code"] == "invalid_request"
+    assert response.json()["message"] == "Invalid request: query.number"
     assert "script" not in response.text
 
 
 def test_http_exception_detail_is_not_exposed(client: TestClient) -> None:
     response = client.get("/test/forbidden")
     assert response.status_code == 403
-    assert response.json()["error"]["message"] == "Forbidden"
+    assert response.json()["message"] == "Forbidden"
     assert "clave-secreta" not in response.text
 
 
 def test_not_found_and_method_not_allowed(client: TestClient) -> None:
     missing = client.get("/no-existe")
     assert missing.status_code == 404
-    assert missing.json()["error"]["code"] == "not_found"
+    assert missing.json()["code"] == "invalid_request"
+    assert missing.json()["message"] == "Not Found"
 
     wrong_method = client.post("/health")
     assert wrong_method.status_code == 405
-    assert wrong_method.json()["error"]["code"] == "method_not_allowed"
+    assert wrong_method.json()["message"] == "Method Not Allowed"
     assert wrong_method.headers["Allow"] == "GET"
 
 
 def test_openapi_uses_one_error_model(app: FastAPI) -> None:
     schemas = app.openapi()["components"]["schemas"]
-    assert "ErrorResponse" in schemas
+    assert "ApiError" in schemas
     assert "HTTPValidationError" not in schemas
 
 
