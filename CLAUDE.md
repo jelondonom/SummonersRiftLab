@@ -35,6 +35,7 @@ Cambios fuera de tu carpeta: proponlos, no los hagas solo.
 - Split temporal por parche. Nunca split aleatorio.
 - Reportar calibración (Brier) además de accuracy/AUC.
 - Datos y modelos fuera del repo (`/data`, `mlruns/` ignorados).
+- Leer solo `clean/`, `features/` y `static/`. Nunca `raw/`, `state/`, `quarantine/` ni `private/`.
 
 ---
 
