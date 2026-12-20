@@ -20,6 +20,7 @@ Cierra y vuelve a abrir PowerShell para que reconozca `uv` y `just`.
 if (-not (Test-Path infra/.env)) { Copy-Item infra/.env.example infra/.env }
 just up                       # construye, levanta y espera a que estén healthy
 just up postgres mlflow       # sin la API (para correrla con `just api`)
+just load 1624                # carga una publicación en la base
 just ps                       # estado y salud
 just logs                     # logs de todo; o: just logs mlflow
 just down                     # detiene (conserva datos)
@@ -54,6 +55,27 @@ Si algo falla: `just logs migrate` o `just logs db-roles`.
 
 El contenedor y `just api` usan el puerto 8000: no los corras a la vez.
 El contenedor no recarga al editar código; para desarrollar la API usa `just api`.
+
+## Cargar datos
+`just load 1624` lee `<SRL_DATA_DIR>/published/patch_id=1624/` y reemplaza ese parche en la base.
+
+- Sin `SRL_DATA_DIR`, usa `data/` en la raíz del repo. Si lo defines (en la terminal o en `infra/.env`), usa una ruta absoluta.
+- Corre con el usuario escritor, en un contenedor que solo ve `published/`, en solo lectura.
+- Si la publicación no cumple el contrato, no cambia nada y dice archivo, línea y campo.
+- `falta release.json` suele significar que la ruta o el parche no existen.
+
+## Detrás de un proxy (despliegue)
+El límite de peticiones (`SRL_API_RATE_LIMIT`) es por IP. Detrás de un proxy, uvicorn solo toma la IP
+real de `X-Forwarded-For` si la IP del proxy está declarada. Si no, todos los visitantes comparten un límite.
+
+```sh
+uvicorn srl_api.main:app --host 0.0.0.0 --port 8000 --no-server-header --forwarded-allow-ips="10.0.0.5"
+```
+
+- Pon la IP o la red del proxy (admite listas con comas y CIDR). También vale la variable `FORWARDED_ALLOW_IPS`.
+- Por defecto solo confía en `127.0.0.1`, que no sirve si el proxy está en otra máquina o contenedor.
+- No uses `*` si la API es accesible sin pasar por el proxy: cualquiera podría inventar su IP y saltarse el límite.
+- El compose local no tiene proxy: no hace falta nada.
 
 ## Problemas en Windows
 - `os error 4551` (Control de aplicaciones bloquea un `.exe` del venv): usa `uv run python -m <herramienta>`.
