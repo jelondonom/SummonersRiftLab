@@ -40,9 +40,9 @@ Estado: **hecho** (existe y se comprobó) · **diseño** (lo exige el ADR, falta
 |---|---|---|---|---|
 | T1 | Información | Un agente lee la key del `.env` | Key solo en un clon aparte (ADR §9) + regla `deny` | pendiente: H-01 |
 | T2 | Información | La key llega a procesos que no la necesitan | Sin `dotenv-load`; el compose usa `infra/.env` | hecho (H-02) |
-| T3 | Información | La key llega al repo | `.gitignore`, gitleaks, hook `riot-api-key` en local y CI | hecho; hook local sin instalar: H-05 |
+| T3 | Información | La key llega al repo | `.gitignore`, gitleaks, hook `riot-api-key` en local y CI | hecho |
 | T4 | Información | La key sale en logs, errores o URL | `SecretStr`, solo cabecera `X-Riot-Token`, sin redirecciones | diseño |
-| T5 | Información | El PUUID o el nombre sale en un traceback | `hide_input_in_errors`, `raise … from None` | pendiente: H-06, H-07 |
+| T5 | Información | El PUUID o el nombre sale en un traceback | `hide_input_in_errors`, `raise … from None` | listo en las ramas W1-02 y W1-03 (H-06, H-07); falta el crawler |
 | T6 | Información | El PUUID sale de la carpeta cruda | `srl_data` no lo escribe en Parquet (ADR §7) | diseño |
 | T7 | Información | Riot añade un campo personal nuevo y se guarda | `redact()` + revisión de claves en el piloto | pendiente: H-11 |
 | T8 | Información | Fixture o notebook con jugadores reales | Fixtures sintéticos, hook `puuid-real` | hecho (parcial: solo ve PUUID con su etiqueta) |
@@ -57,7 +57,7 @@ Estado: **hecho** (existe y se comprobó) · **diseño** (lo exige el ADR, falta
 | T17 | Repudio | No se sabe qué se descargó ni cuándo | `fetched_at` en cada archivo; `IngestReport` sin PII | diseño |
 | T18 | Servicio | Se agota la cuota o Riot bloquea la key | Limitador, `Retry-After`, un proceso por key, parada ante 401/403 | diseño |
 | T19 | Servicio | El crudo llena el disco | Piloto de 200 partidas para medir | diseño |
-| T20 | Privilegios | Dependencia o action maliciosa | Lockfile con hashes, pip-audit, actions por SHA, CodeQL | hecho en `security.yml`; resto: H-04, H-10 |
+| T20 | Privilegios | Dependencia o action maliciosa | Lockfile con hashes, pip-audit, actions por SHA, CodeQL | hecho; digests y hashes de imágenes antes del deploy: H-10 |
 | T21 | Privilegios | Un artefacto de modelo ejecuta código al cargarse (pickle) | Cargar solo modelos propios | regla para la ola 3 |
 
 ## Fuera de alcance por ahora
