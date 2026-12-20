@@ -8,7 +8,9 @@ Documenta la capa **cruda** y las [tablas limpias](#tablas-limpias-clean-adr-000
 
 - **Columna**: nombre en nuestro código (`snake_case`). En el JSON de Riot va en `camelCase`
   (`gold_earned` → `goldEarned`).
-- **obligatorio**: si falta, el documento no valida y va a cuarentena.
+- **obligatorio**: si falta, el documento no valida y va a cuarentena. En league-v4 solo se salta la
+  entrada mala y la página va completa a `raw/`; va a cuarentena si la página no tiene la forma
+  esperada (`entries` que no es una lista; en apex, sin `tier`, `queue` o `entries`).
 - **`= x`**: valor cuando Riot omite el campo (omite los números en 0 y los textos vacíos).
 - Los campos de Riot que no modelamos se ignoran al leer, pero siguen en el crudo.
 
