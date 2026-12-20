@@ -104,3 +104,41 @@ def test_command_reports_rejection_and_database_errors_without_secrets(
     with pytest.raises(SystemExit) as error:
         loader.main([str(publish())])
     assert str(error.value) == "Error de base de datos: OperationalError"
+
+
+@pytest.mark.parametrize("name", ["curves.jsonl", "spikes.jsonl"])
+@pytest.mark.parametrize(
+    ("field", "value"), [("tier", "diamond"), ("platform", "la1"), ("role", "TOP")]
+)
+def test_rejects_segments_that_the_champion_does_not_list(
+    publish: Publish, name: str, field: str, value: str
+) -> None:
+    folder = publish()
+    _change(folder, name, lambda document: document["segment"].update({field: value}))
+    with pytest.raises(loader.LoadError, match=f"{name}:1: segmento que no está"):
+        loader.read_publication(folder)
+
+
+def test_a_listed_segment_may_have_no_curves(publish: Publish) -> None:
+    folder = publish()
+    (folder / "curves.jsonl").write_text("", encoding="utf-8")
+    assert loader.read_publication(folder).curves == []
+
+
+@pytest.mark.parametrize("environment", [None, "production", "LOCAL", ""])
+def test_synthetic_data_needs_the_local_environment(
+    publish: Publish, monkeypatch: pytest.MonkeyPatch, environment: str | None
+) -> None:
+    if environment is None:
+        monkeypatch.delenv("SRL_API_ENV", raising=False)
+    else:
+        monkeypatch.setenv("SRL_API_ENV", environment)
+    folder = publish(release_id="1624-20261219t1030-synthetic")
+    with pytest.raises(loader.LoadError, match="SRL_API_ENV=local"):
+        loader.read_publication(folder)
+
+
+def test_synthetic_data_loads_in_local(publish: Publish, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SRL_API_ENV", "local")
+    folder = publish(release_id="1624-20261219t1030-synthetic")
+    assert loader.read_publication(folder).release.release_id.endswith("-synthetic")

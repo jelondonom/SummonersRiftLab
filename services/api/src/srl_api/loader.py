@@ -2,6 +2,7 @@
 
 Usa `DATABASE_WRITER_URL`, el usuario que escribe. Nunca `DATABASE_URL`, que es la de la API.
 Valida todos los archivos antes de tocar la base y reemplaza el parche en una transacción.
+Los datos sintéticos (`release_id` terminado en `-synthetic`) solo entran con `SRL_API_ENV=local`.
 """
 
 import argparse
@@ -15,13 +16,14 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import create_engine, delete, insert
 from sqlalchemy.exc import SQLAlchemyError
-from srl_schemas.api import ChampionDetail, Curve, Release, SpikeList
+from srl_schemas.api import ChampionDetail, Curve, Release, Segment, SpikeList
 from srl_schemas.patch import Patch
 
 from srl_api.config import DATABASE_PREFIX
 from srl_api.db import models
 
 WRITER_VARIABLE = "DATABASE_WRITER_URL"
+SYNTHETIC_SUFFIX = "-synthetic"
 Rows = list[dict[str, Any]]
 
 
@@ -85,6 +87,10 @@ def read_publication(published_dir: Path) -> Publication:
     if not release_file.is_file():
         raise LoadError("falta release.json: la publicación está incompleta")
     release = _parse(Release, _read_text(release_file), release_file.name)
+    # Sin la variable se asume producción: datos inventados no llegan a la web pública.
+    synthetic = release.release_id.endswith(SYNTHETIC_SUFFIX)
+    if synthetic and os.environ.get("SRL_API_ENV") != "local":
+        raise LoadError("release.json: datos sintéticos, solo se cargan con SRL_API_ENV=local")
     try:
         patch = Patch.from_game_version(release.patch)
     except ValueError:
@@ -97,12 +103,14 @@ def read_publication(published_dir: Path) -> Publication:
             raise LoadError(f"{where}: parche distinto al de release.json")
 
     champions: Rows = []
+    listed: dict[int, set[Segment]] = {}  # segmentos que ofrece cada ficha
     champion_ids: set[int] = set()
     for where, detail in _read_lines(ChampionDetail, published_dir / "champions.jsonl"):
         for label in (detail.patch, *(info.segment.patch for info in detail.segments)):
             same_patch(label, where)
         champion_id = detail.champion.champion_id
         _add_unique(champion_ids, champion_id, where)
+        listed[champion_id] = {info.segment for info in detail.segments}
         champions.append(
             {
                 "patch_id": patch.patch_id,
@@ -118,6 +126,8 @@ def read_publication(published_dir: Path) -> Publication:
         same_patch(item.segment.patch, where)
         if item.champion_id not in champion_ids:
             raise LoadError(f"{where}: campeón que no está en champions.jsonl")
+        if item.segment not in listed[item.champion_id]:
+            raise LoadError(f"{where}: segmento que no está en ChampionDetail.segments")
         return {
             "patch_id": patch.patch_id,
             "champion_id": item.champion_id,

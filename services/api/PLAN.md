@@ -54,8 +54,10 @@ Despliegue: `uvicorn srl_api.main:app --no-server-header`.
 - El cargador valida los cuatro archivos antes de tocar la base y reemplaza el parche en una
   transacción. Si algo falla, no cambia nada. El error dice archivo, línea y campo, sin valores.
 - Cada petición lee de una foto fija de la base: el `ETag` y los datos son de la misma publicación.
-- "Último parche" es el de número más alto. El ETag de `/v1/meta` usa la publicación con
-  `generated_at` más reciente (ADR 0004).
+- "Último parche" es el de número más alto. El ETag de `/v1/meta` sale de `loaded_at`: cambia
+  con cada carga, también al volver a una publicación anterior.
+- El cargador rechaza curvas y spikes de un segmento que la ficha no liste.
+- Un `release_id` terminado en `-synthetic` solo se carga con `SRL_API_ENV=local`.
 - Base caída o sin publicaciones: 503 `not_ready`.
 - Los 404 de ruta y los 405 salen como `invalid_request`: el contrato no tiene código propio.
 - El límite por IP vive en memoria: vale para una instancia. Detrás de un proxy hay que declarar

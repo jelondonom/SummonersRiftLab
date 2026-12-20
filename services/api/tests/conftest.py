@@ -85,7 +85,9 @@ def writer(database_url: str) -> Iterator[Engine]:
     engine.dispose()
 
 
-def _publication(folder: Path, patch: str, release_id: str, names: tuple[str, ...]) -> Path:
+def _publication(
+    folder: Path, patch: str, release_id: str, names: tuple[str, ...], generated_at: str
+) -> Path:
     """Publicación sintética: un campeón por nombre, con una curva de CS y sus spikes en MIDDLE."""
     segment = Segment(patch=patch, role=Role.MIDDLE)
     sample = Sample(games=120, players=40)
@@ -126,10 +128,8 @@ def _publication(folder: Path, patch: str, release_id: str, names: tuple[str, ..
         spikes.append(SpikeList(champion_id=champion_id, segment=segment, spikes=[spike]))
 
     target = folder / release_id
-    target.mkdir()
-    release = Release(
-        patch=patch, release_id=release_id, generated_at="2026-12-19T10:30:00Z", games=500
-    )
+    target.mkdir(exist_ok=True)
+    release = Release(patch=patch, release_id=release_id, generated_at=generated_at, games=500)
     (target / "release.json").write_text(release.model_dump_json(), encoding="utf-8")
     for file_name, documents in (
         ("champions", champions),
@@ -143,13 +143,14 @@ def _publication(folder: Path, patch: str, release_id: str, names: tuple[str, ..
 
 @pytest.fixture
 def publish(tmp_path: Path) -> Callable[..., Path]:
-    """`publish(patch, release_id, names)` escribe una publicación y devuelve su carpeta."""
+    """`publish(patch, release_id, names, generated_at)` escribe una publicación y da su carpeta."""
 
     def make(
         patch: str = "16.24",
         release_id: str = "1624-20261219t1030",
         names: tuple[str, ...] = ("Zed", "Ahri"),
+        generated_at: str = "2026-12-19T10:30:00Z",
     ) -> Path:
-        return _publication(tmp_path, patch, release_id, names)
+        return _publication(tmp_path, patch, release_id, names, generated_at)
 
     return make

@@ -19,9 +19,15 @@ def snapshot(engine: Engine) -> Iterator[Connection]:
         yield connection
 
 
-def releases(connection: Connection) -> Sequence[Row[int, str, datetime, int]]:
+def releases(connection: Connection) -> Sequence[Row[int, str, datetime, int, datetime]]:
     """Del parche más nuevo al más antiguo."""
-    query = select(Release.patch_id, Release.release_id, Release.generated_at, Release.games)
+    query = select(
+        Release.patch_id,
+        Release.release_id,
+        Release.generated_at,
+        Release.games,
+        Release.loaded_at,
+    )
     return connection.execute(query.order_by(Release.patch_id.desc())).all()
 
 
