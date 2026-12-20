@@ -1,8 +1,8 @@
 # ADR 0004 — Contrato de la API pública
 
-- Estado: aceptado (PR #8)
+- Estado: aceptado (PR #8), enmendado el 2026-12-20
 - Fecha: 2026-12-19
-- Tarea: W3-01
+- Tarea: W3-01, enmienda W1-01c (cambios al final, en "Enmiendas")
 - Depende de: ADR 0002 (privacidad) y ADR 0003 (tablas, `patch_id`, `player_key`)
 - Afecta a: `data` (modelos), `ml` (publicación), `backend` (endpoints), `frontend` (tipos)
 
@@ -332,7 +332,8 @@ Son de `backend`, con Alembic. Forma mínima:
 La respuesta depende solo de la URL, de la publicación y de la versión del código. De ahí sale el ETag:
 
 ```text
-ETag: W/"<versión de la API>-<release_id>"
+Datos de un parche:  W/"<versión de la API>-<release_id>"
+/v1/meta:            W/"<versión de la API>-<loaded_at más reciente>"
 ```
 
 | Petición | `Cache-Control` |
@@ -345,7 +346,11 @@ ETag: W/"<versión de la API>-<release_id>"
 - Con `If-None-Match` igual, se responde **304 sin leer el documento**: basta con el `release_id`.
 - Si se vuelve a publicar un parche, un navegador puede tardar hasta 24 h en verlo. Es aceptable para
   datos históricos. La web pide siempre `meta` primero y usa el parche explícito que recibe.
-- `/v1/meta` usa el `release_id` más reciente por `generated_at`, porque cambia con cualquier publicación.
+- `/v1/meta` lista **todos** los parches, así que su ETag debe cambiar con cualquier carga. Usa el `loaded_at`
+  más reciente de `releases`, en UTC y con microsegundos (p. ej. `20261220t103000123456`).
+- `generated_at` no sirve: al cargar un parche antiguo, o al volver a una publicación anterior, el máximo puede
+  no cambiar. El cliente recibiría un 304 con la lista vieja.
+- `loaded_at` lo pone PostgreSQL en cada carga. No sale en la respuesta JSON. Las cargas se hacen de una en una.
 - No hace falta Redis: la caché HTTP y una lectura por clave primaria bastan.
 
 ### 8. Seguridad y límites
@@ -413,3 +418,11 @@ ETag: W/"<versión de la API>-<release_id>"
 
 Modelos estadísticos (`ml`), diseño visual (`frontend`), proveedor de hosting (decide el usuario) y perfiles
 individuales con RSO (F7).
+
+## Enmiendas
+
+**2026-12-20 (W1-01c).**
+
+| Sección | Cambio | Origen |
+|---|---|---|
+| 7 | El ETag de `/v1/meta` sale de `loaded_at`, no de `release_id` por `generated_at` | decisión (`backend`) |

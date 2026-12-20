@@ -80,7 +80,8 @@ Todo cuelga de `SRL_DATA_DIR` (por defecto, `data/`). Cada carpeta tiene un solo
 | `raw/`, `quarantine/` | `srl_ingestion` | JSON de Riot por documento | sí | ADR 0002 |
 | `state/` | `srl_ingestion` | SQLite del crawler | sí | ADR 0002 |
 | `static/ddragon/` | `srl_ingestion` | Campeones, ítems y runas por parche | no | ADR 0003 |
-| `private/` | `srl_data` | Sal del seudónimo | no | ADR 0003 |
+| `private/player_salt` | `srl_data` | Sal del seudónimo | no | ADR 0003 |
+| `private/forgotten.json` | `srl_ingestion` | Personas excluidas, como HMAC | no, seudónimo | ADR 0003 |
 | `clean/`, `rejected/` | `srl_data` | Parquet por plataforma y parche | no, seudónimo | ADR 0003 |
 | `features/` | `srl_features` | Variables para modelos | no, seudónimo | ADR 0003 |
 | `reports/` | notebooks de `ml` | `.xlsx` con agregados | no | ADR 0003 |
@@ -131,6 +132,8 @@ flowchart LR
   llevan. Los perfiles individuales exigen opt-in (F7).
 - **`clean/` es seudónimo, no anónimo.** `match_id` y `player_key` no llegan a `reports/`, `published/`,
   PostgreSQL, la API ni la web.
+- **Borrar a una persona es definitivo.** `forget` elimina sus datos y el crawler no los vuelve a guardar
+  (ADR 0003 §5).
 - **Sin muestra suficiente no se publica.** Los mínimos están en el ADR 0004 §4.
 - **Sin MMR, ELO ni rankings alternativos.** El tier oficial es solo una etiqueta para segmentar.
 - **Los datos no van al repo.** `data/` y `mlruns/` están ignorados por Git.
