@@ -1,6 +1,6 @@
 # Estrategia de pruebas (W1-05)
 
-Dueño: `qa`. Contratos de referencia: ADR 0002 (hoy en estado *propuesto*; si cambia, cambia este plan).
+Dueño: `qa`. Contratos de referencia: ADR 0002, aceptado y enmendado (si cambia, cambia este plan).
 
 ## Niveles
 
@@ -32,10 +32,16 @@ RiotClient(MockTransport) -> redact -> RawRecord -> dump_raw -> raw_path
                      modelo de srl_schemas <- load_raw <- bytes en tmp_path
 ```
 
-Archivos previstos: `tests/contract/test_raw_pipeline.py`, `test_redaction.py`, `test_paths.py`,
-`test_boundaries.py` y `builders.py` (payloads mínimos en camelCase, como los manda Riot).
+En `tests/contract/`: `conftest.py` (payloads en camelCase, como los manda Riot, y las funciones
+de productor y consumidor), `test_raw_pipeline.py`, `test_redaction.py`, `test_paths.py`,
+`test_client.py` y `test_boundaries.py`.
 
-### Activables con W1-02 (schemas)
+Estado (W3-07a): **CT-01 a CT-17 y CT-24 escritos**. CT-18 a CT-23 esperan al crawler (W2-05).
+
+Los payloads son la otra mitad del contrato. Un campo nuevo en un modelo no rompe los tests; un
+alias mal escrito, un campo eliminado o un obligatorio nuevo, sí.
+
+### Schemas (hechos)
 
 | ID | Caso | Esperado |
 |---|---|---|
@@ -47,14 +53,14 @@ Archivos previstos: `tests/contract/test_raw_pipeline.py`, `test_redaction.py`, 
 | CT-06 | Contadores omitidos | valen 0 |
 | CT-07 | Cada campo obligatorio ausente (parametrizado) | `ValidationError` |
 | CT-08 | `redact` sobre JSON anidado arbitrario (hypothesis) | sin `REDACTED_KEYS`, idempotente, no muta la entrada, conserva el resto |
-| CT-09 | Ningún alias de los modelos está en `REDACTED_KEYS` | redactar nunca rompe la validación |
+| CT-09 | Ningún alias de los modelos que se guardan está en `REDACTED_KEYS` (`Account` no se guarda) | redactar nunca rompe la validación |
 | CT-10 | `raw_path` | `root/kind/platform/key.json.gz` |
 | CT-11 | Claves hostiles: vacía, `..`, `/`, `\`, espacio, `LA1_1\n` | `ValueError` (exige `fullmatch`) |
 | CT-12 | `version` distinta de 1; `fetched_at` sin zona horaria | `ValidationError` |
 | CT-13 | Gzip truncado, basura, archivo vacío | excepción documentada en el contrato (hallazgo A-03) |
 | CT-14 | `Patch`: 16.9 < 16.10; texto mal formado | orden numérico; `ValueError` |
 
-### Activables con W1-03 (cliente)
+### Cliente (hechos)
 
 | ID | Caso | Esperado |
 |---|---|---|
@@ -62,7 +68,7 @@ Archivos previstos: `tests/contract/test_raw_pipeline.py`, `test_redaction.py`, 
 | CT-16 | Errores 4xx, 5xx, timeout: mensaje **y traceback completo** | sin PUUID, nombre, URL ni key (A-01) |
 | CT-17 | LAN y LAS en match-v5 | consumen el mismo cupo de `americas` |
 
-### Activables con el crawler (ola 2)
+### Pendientes del crawler (W2-05)
 
 | ID | Caso | Esperado |
 |---|---|---|
@@ -73,10 +79,10 @@ Archivos previstos: `tests/contract/test_raw_pipeline.py`, `test_redaction.py`, 
 | CT-22 | Mismo jugador en SOLO y FLEX | `scanned_until` independiente (A-02) |
 | CT-23 | `verify_raw` con duplicado, incompleta, ilegible y cuarentena | los cuenta |
 
-### Fronteras (activable ya)
+### Fronteras (hecho)
 
-- CT-24: análisis de imports (`ast`). `srl_schemas` no importa otro `srl_*`; `srl_data` y
-  `srl_ingestion` no se importan entre sí.
+- CT-24: análisis de imports (`ast`) de todos los paquetes contra las flechas del ADR 0002 §1 y
+  `docs/architecture.md`. Un paquete nuevo sin regla hace fallar el test.
 
 Los identificadores `A-nn` son los hallazgos del informe W1-05.
 
