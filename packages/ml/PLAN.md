@@ -3,7 +3,7 @@
 - Tarea: W2-02 · Dueño: `ml` · Fecha: 2026-12-19
 - Base: `docs/plan-maestro.md` §6 y `docs/adr/0002-contratos-ingesta-y-datos.md`.
   Tablas: `docs/adr/0003-almacenamiento.md` §3. Si cambian, se revisan las secciones 2 y 4.
-- Estado (W2-04): features y notebook de EDA listos con datos sintéticos. Falta repetir con datos reales.
+- Estado (W3-05): features, EDA y publicación listos con datos sintéticos. Falta repetir con datos reales.
 
 ## 1. Reglas que no se negocian
 
@@ -186,6 +186,11 @@ Orden: 1 → 3 → 5 → 2 → 6. El 4 depende del spike.
 - **Trampa**: quien completa antes un ítem suele ir ganando. Comparar sin más mide la ventaja, no el spike.
 - **Método**: emparejar con partidas del mismo campeón, rol y minuto, con una win probability previa
   similar y que aún no tienen el ítem. Comparar cambio de oro y de win probability.
+- **Versión actual** (`srl_ml.spike_effects`): victorias reales menos las esperadas en el minuto anterior.
+  Lo esperado sale de una regresión logística entrenada solo con parches anteriores. Descuenta la ventaja
+  del equipo, pero no empareja por campeón ni rol: eso queda para los datos reales.
+- **Control**: en datos sintéticos sin ningún efecto, el IC del 95 % incluye el 0 en el 94,9 % de los casos.
+- **Muchas comparaciones**: con cientos de momentos, 1 de cada 20 saldrá "significativo" por azar.
 - **Orden temporal**: las variables de emparejamiento salen del frame **anterior** al evento.
 - **Cómo se cuenta**: asociación, no causa. "Suele ganar X", nunca "compra X".
 
@@ -253,7 +258,21 @@ Son Python puro, sin dependencias. `temporal_split` acepta cualquier clave orden
 - **Calibración**: objetivo orientativo, ECE ≤ 0,03 con 10 tramos. El ECE solo no basta: predecir
   siempre la tasa base también calibra bien.
 
-### 6.3 Reproducibilidad
+### 6.3 Publicación
+
+```powershell
+uv run python -m srl_ml.publish <carpeta de datos>                 # publica el último parche
+uv run python -m srl_ml.publish <carpeta nueva> --sample 2400      # antes crea una muestra sintética
+```
+
+- Escribe `published/patch_id=<id>/` (ADR 0004 §5). `release.json` va al final: sin él, está incompleta.
+- Con datos sintéticos, el `release_id` termina en `-synthetic`.
+- Muestra sintética: con 900 partidas solo llega al mínimo el segmento `all`. Con 2400 aparecen también
+  tiers y servidores por separado; crearla tarda unos minutos.
+- **Sin spikes** si no hay parches anteriores o si el modelo no mejora a la tasa base. Las curvas sí salen.
+- Cada segmento de la ficha tiene su lista de spikes, aunque esté vacía.
+
+### 6.4 Reproducibilidad
 
 - Una semilla fija por experimento. El split no usa azar.
 - MLflow registra commit, parches de cada parte, semilla, parámetros, métricas y versión de Data Dragon.
@@ -285,6 +304,7 @@ Ninguna en esta tarea. Se pedirán al gerente cuando empiece cada bloque.
 |---|---|---|
 | 1. Utilidades de evaluación | — | Hecho en W2-02 |
 | 2. Features y notebook de EDA | Datos sintéticos | Hecho en W2-04 |
+| 2a. Publicación de resultados | Datos sintéticos | Hecho en W3-05 |
 | 2b. EDA de calidad (E1, E2) | Parquet del piloto (200 partidas) | Anomalías entregadas a `data` |
 | 3. Spike de stacks | ~2 000 partidas de un parche, runas, Data Dragon | 13 casos con veredicto |
 | 4. EDA completo (E3–E7) | ≥ 3 parches | Segmentos y mínimos de muestra decididos |
