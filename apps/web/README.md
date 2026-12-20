@@ -9,7 +9,7 @@ la llama: lo hace el servidor de Next.
 |---|---|---|
 | `SRL_API_URL` | `http://127.0.0.1:8000` | Dónde está la API. Solo servidor |
 
-Para verla con datos sintéticos, desde la raíz del repo (`srl_ml.publish` llega con W3-05):
+Para verla con datos sintéticos, desde la raíz del repo:
 
 ```powershell
 just up
