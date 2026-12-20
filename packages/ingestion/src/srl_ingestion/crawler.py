@@ -24,7 +24,7 @@ from srl_schemas.raw import RawKind
 
 from srl_ingestion.players import Ladder
 from srl_ingestion.state import CrawlerState
-from srl_ingestion.storage import Storage
+from srl_ingestion.storage import Storage, UnwritableDocumentError
 from srl_ingestion.validation import Validation
 
 MAX_CONSECUTIVE_FAILURES = 20
@@ -209,7 +209,17 @@ class Crawler:
                 self.report.unavailable += 1
                 log.warning("partida pendiente (%s)", error)
                 return
-            result = self._storage.save(kind, platform, match_id, payload.data, payload.fetched_at)
+            try:
+                result = self._storage.save(
+                    kind, platform, match_id, payload.data, payload.fetched_at
+                )
+            except UnwritableDocumentError:
+                # Pedirla otra vez daría lo mismo y frenaría la descarga (H-21)
+                state.skip(match_id, "no se puede guardar")
+                self.report.skipped += 1
+                log.warning("partida omitida (%s no se puede guardar)", kind)
+                self._count_failure(kind, failed=True)
+                return
             fetched = True
             self._record(kind, result)
         state.done(match_id)
@@ -230,8 +240,11 @@ class Crawler:
             self.report.quarantined += 1
         else:
             self.report.invalid_entries += result.invalid
+        self._count_failure(kind, result.failed)
+
+    def _count_failure(self, kind: RawKind, failed: bool) -> None:
         # Se cuenta por tipo: si no, un `match` bueno taparía los `timeline` rotos
-        self._failures[kind] = self._failures[kind] + 1 if result.failed else 0
+        self._failures[kind] = self._failures[kind] + 1 if failed else 0
         if self._failures[kind] >= MAX_CONSECUTIVE_FAILURES:
             raise FormatChangedError(
                 f"{MAX_CONSECUTIVE_FAILURES} documentos de {kind} seguidos sin validar: "

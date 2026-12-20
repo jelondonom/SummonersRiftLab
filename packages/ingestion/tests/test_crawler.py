@@ -1,5 +1,6 @@
 """Crawler de punta a punta con Riot simulado."""
 
+import json
 import logging
 from datetime import timedelta
 
@@ -298,3 +299,51 @@ async def test_disk_error_does_not_show_the_path(crawl, data_dir, monkeypatch) -
         await crawl()
     assert "json" not in str(caught.value)
     assert caught.value.__suppress_context__
+
+
+# ---------- texto que no se puede guardar (H-21) ----------
+
+
+def _raw_json(body):  # type: ignore[no-untyped-def]
+    # `json.dumps` escapa el carácter suelto, como llegaría desde la red
+    return lambda request: httpx.Response(200, content=json.dumps(body).encode("ascii"))
+
+
+@pytest.mark.parametrize("suffix", ["", "/timeline"])
+async def test_unwritable_match_is_skipped_for_good(crawl, riot, docs, caplog, suffix) -> None:  # type: ignore[no-untyped-def]
+    build = docs.timeline if suffix else docs.match
+    bad = build("LA1_1")
+    bad["info"]["canaryField"] = "canary-\ud800"
+    riot.overrides[f"/matches/LA1_1{suffix}"] = _raw_json(bad)
+
+    report = await crawl()
+
+    assert (report.skipped, report.downloaded) == (1, 4)
+    assert "canary" not in caplog.text
+    assert "LA1_" not in caplog.text
+    riot.requests.clear()
+    await crawl(now=docs.now + timedelta(days=1))
+    assert riot.paths("LA1_1") == []
+
+
+async def test_unwritable_league_page_does_not_cut_the_division(crawl, riot, docs) -> None:  # type: ignore[no-untyped-def]
+    pages = {"1": [docs.entry("puuid-x", nota="\ud800")], "2": [docs.entry("puuid-lan")], "3": []}
+
+    def ladder(request):  # type: ignore[no-untyped-def]
+        return _raw_json(pages[request.url.params["page"]])(request)
+
+    riot.overrides["/EMERALD/I"] = ladder
+    report = await crawl(platforms=(Platform.LAN,))
+    assert report.downloaded == 3
+    assert riot.paths("puuid-x") == []
+
+
+async def test_twenty_unwritable_documents_stop_the_crawler(crawl, riot, docs) -> None:  # type: ignore[no-untyped-def]
+    riot.ids["puuid-lan"] = [f"LA1_{n}" for n in range(1, 31)]
+    for match_id in riot.ids["puuid-lan"]:
+        bad = docs.match(match_id, endOfGameResult="\ud800")
+        riot.overrides[f"/matches/{match_id}"] = _raw_json(bad)
+    with pytest.raises(FormatChangedError):
+        await crawl(platforms=(Platform.LAN,))
+    failed = [p for p in riot.paths("/matches/LA") if not p.endswith("/timeline")]
+    assert len(failed) == 20
