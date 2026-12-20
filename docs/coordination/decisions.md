@@ -17,10 +17,16 @@
 | 2026-12-19 | backend | Entorno por defecto | `production`; `SRL_API_ENV=local` en `.env.example` | No |
 | 2026-12-19 | frontend | Dependencias web | Aprobadas: recharts, openapi-typescript, vitest, testing-library, jsdom, playwright, axe | No |
 | 2026-12-19 | architect, ml, data | Dependencias Python | Añadidas en `chore/coord-ronda-b` | No |
+| 2026-12-19 | data, architect | ¿Guardar puntos de liga, victorias y derrotas? | No: se redactan antes de guardar | Sí: usuario eligió borrarlos |
+| 2026-12-19 | architect | ¿Cuándo se borra el crudo? | Al cerrar el proyecto, al cambiar de titular de key o a petición | Sí: usuario |
+| 2026-12-19 | data, ml | ¿Runas en `participants`? | Sí, columnas nuevas (ADR 0003) | No |
+| 2026-12-19 | ingestion | Entrada inválida de league | Página completa en `raw/`; validar por entrada | No |
+| 2026-12-19 | backend | ¿Arrancar sin `DATABASE_URL`? | Sí por ahora; exigirla cuando haya endpoints | No |
+| 2026-12-19 | ml | Generador sintético propio | Se conserva para EDA y tests; `make_sample` con 3 parches | No |
 
 ## Pendiente del usuario
-- Muestra mínima publicable (recomendado: 100 partidas y 30 jugadores, ya en ADR 0004).
-- Protección de la key (H-01): clon aparte y regla `deny` sobre `.env`.
+- Personal key de Riot y clon aparte (K-01).
+- Parches a descargar (recomendado: tres consecutivos).
 - Correo `noreply` en los commits.
-- Borrar puntos de liga, victorias y derrotas del crudo.
-- Parches a descargar (recomendado: tres consecutivos) y personal key.
+- Regla `deny` sobre `.env` en `.claude/settings.json`.
+- Antes de hacer público el producto: herramienta para borrar los datos de una persona.
