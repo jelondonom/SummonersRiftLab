@@ -1,8 +1,8 @@
 # ADR 0003 — Almacenamiento: Parquet, DuckDB y etapas
 
-- Estado: propuesto
+- Estado: aceptado (PR #7), enmendado el 2026-12-19
 - Fecha: 2026-12-19
-- Tarea: W2-01
+- Tarea: W2-01, enmienda W1-01b (cambios al final, en "Enmiendas")
 - Depende de: ADR 0002 (formato crudo, `Patch`, privacidad)
 - Afecta a: `data` (limpieza), `ml` (EDA y features), `ingestion` (Data Dragon)
 
@@ -53,6 +53,8 @@ existan los datos. Cinco hechos condicionan el diseño:
   rejected/clean.parquet
   features/<tabla>/platform=la1/patch_id=1624/data.parquet
   private/player_salt                                    # no se copia ni se comparte
+  reports/01_eda.xlsx                                    # para personas; ningún código lo lee
+  published/patch_id=1624/                               # ADR 0004
 ```
 
 | Etapa | Escribe | Lee | Contenido |
@@ -60,11 +62,15 @@ existan los datos. Cinco hechos condicionan el diseño:
 | `raw/`, `static/` | `srl_ingestion` | `srl_data` | Lo que envió Riot |
 | `clean/`, `rejected/`, `private/` | `srl_data` | `srl_features`, `srl_ml`, notebooks | Tipado, filtrado, con elo y sin PUUID |
 | `features/` | `srl_features` | `srl_ml`, notebooks | Variables para modelos |
+| `reports/` | notebooks de `ml` | personas | Tablas en `.xlsx` |
+| `published/` | `srl_ml` | cargador de `srl_api` | Resultados agregados (ADR 0004) |
 
 - Cada etapa solo lee de la anterior. Nadie escribe en la carpeta de otro.
 - Un archivo por partición, llamado `data.parquet`, con compresión ZSTD.
 - `platform` y `patch_id` salen de la ruta. **No** se repiten dentro del archivo.
 - Todo cuelga de `data/`, que ya está ignorada por Git.
+- En `reports/` hay un archivo por notebook, con su mismo nombre, y se sobrescribe en cada ejecución. Solo
+  lleva **agregados**: nunca `match_id` ni `player_key`, porque un `.xlsx` se comparte con facilidad.
 
 ### 2. `patch_id`
 
@@ -134,6 +140,18 @@ columna admite nulos. Las columnas de partición no se repiten aquí.
 | `gold_earned`, `damage_to_champions` | int32 | no | **final** |
 | `minions_killed`, `jungle_minions_killed` | int16 | no | **final** |
 | `item0` … `item6` | int32 | no | **final**; 0 es casilla vacía |
+| `perk_ids` | list<int32> | no | runas elegidas, en el orden de Riot: árbol primario y luego secundario. Vacía si Riot no las envió |
+| `primary_style`, `sub_style` | int32 | no | árboles de runas; 0 si Riot no los envió |
+| `stat_offense`, `stat_flex`, `stat_defense` | int32 | no | fragmentos; 0 si Riot no los envió |
+
+Sobre las runas:
+
+- Salen de `perks` (ADR 0002 §2). `primary_style` y `sub_style` se eligen por la `description` de Riot
+  (`primaryStyle`, `subStyle`), no por la posición en la lista.
+- Son IDs, no valores. Data Dragon trae el nombre de cada runa en `runesReforged.json`, pero lo que suma
+  solo está en texto, y los fragmentos no están. `ml` mantiene esa tabla a mano, por parche.
+- Se eligen antes de empezar, así que **sí** pueden entrar en modelos por minuto (sección 8).
+- Para buscar una runa: `list_contains(perk_ids, 8451)`.
 
 **`frames`** — una fila por partida, jugador y frame. Clave: `match_id`, `participant_id`, `frame_index`.
 
@@ -443,6 +461,15 @@ datos reales comprimirán distinto. `events` no se ha medido. Las cifras reales 
 ## Fuera de este ADR
 
 Qué features calcular (`ml`), publicación a PostgreSQL y contrato de la API (ADR 0004).
+
+## Enmiendas
+
+**2026-12-19 (W1-01b).**
+
+| Sección | Cambio | Origen |
+|---|---|---|
+| 1 | Carpeta `reports/` y sus reglas; `published/` aparece en el árbol | gerente; `notebooks/01_eda.ipynb` ya la usa |
+| 3 | Runas en `participants`: `perk_ids`, estilos y fragmentos | gerente, a petición de `data` y `ml` |
 
 ## Fuentes
 

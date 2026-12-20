@@ -1,8 +1,8 @@
 # ADR 0002 — Contratos de ingesta y datos
 
-- Estado: propuesto
+- Estado: aceptado (PR #4), enmendado el 2026-12-19
 - Fecha: 2026-12-18
-- Tarea: W1-01
+- Tarea: W1-01, enmienda W1-01b (cambios al final, en "Enmiendas")
 - Afecta a: `data` (W1-02), `ingestion` (W1-03 y crawler), `ml` (spike de stacks)
 
 ## Contexto
@@ -59,7 +59,7 @@ srl_schemas --> srl_data --> srl_features --> srl_ml
 |---|---|---|---|
 | W1-02 (`data`) | `packages/schemas`, `packages/data`, diccionario | secciones 2 y 3 | el cliente |
 | W1-03 (`ingestion`) | `packages/riot_client` | secciones 4 y 5 | los modelos de W1-02 |
-| Crawler (`ingestion`, después de ambas) | `packages/ingestion` | sección 6 | — |
+| Crawler W2-05 (`ingestion`, después de ambas) | `packages/ingestion` | sección 6, con HTTP simulado | la API key |
 
 Los fixtures de la ola 1 son **sintéticos**, escritos a mano por cada agente en su propio `tests/`,
 con PUUID inventados. Tras el piloto se cambian por grabaciones anonimizadas.
@@ -69,6 +69,8 @@ con PUUID inventados. Tras el piloto se cambian por grabaciones anonimizadas.
 - **Nombres**: atributos en `snake_case`; el alias `camelCase` de Riot se genera solo.
 - **Campos nuevos de Riot**: se ignoran al leer y se conservan en el crudo. Modelarlos después **no
   obliga a descargar otra vez**.
+- **Errores sin datos personales**: `hide_input_in_errors=True`, para que el texto del error no repita un
+  PUUID o un nombre. Reglas de uso en la sección 7.
 - **Obligatorios** (sin valor por defecto): identidad, claves de unión y valores que nunca son 0. Si
   falta uno, el documento va a cuarentena.
 - **Contadores**: valen 0 si Riot no los envía (punto 4 del contexto).
@@ -84,7 +86,11 @@ class RiotModel(BaseModel):
     """Base de todo DTO de Riot."""
 
     model_config = ConfigDict(
-        alias_generator=to_camel, populate_by_name=True, extra="ignore", frozen=True
+        alias_generator=to_camel,
+        populate_by_name=True,
+        extra="ignore",
+        frozen=True,
+        hide_input_in_errors=True,
     )
 ```
 
@@ -121,7 +127,8 @@ class Patch(NamedTuple):
 ```
 
 `Patch` es la clave del split temporal de `ml`. Riot confirma que las dos primeras partes de
-`gameVersion` identifican el parche [2].
+`gameVersion` identifican el parche [2]. El ADR 0003 le añade `patch_id`, el entero que usan las
+particiones.
 
 ```python
 # srl_schemas/league.py
@@ -153,7 +160,8 @@ No se modelan `leaguePoints`, `wins` ni `losses`: el elo es solo una etiqueta pa
 Así el contrato no da pie a un ranking alternativo.
 
 El esquema de la comunidad [6] marca `tier`, `rank` y `queue` como opcionales. Aquí son obligatorios:
-una entrada sin elo o sin cola no sirve para segmentar y va a cuarentena.
+una entrada sin elo o sin cola no sirve para segmentar y va a cuarentena. Se valida **entrada por
+entrada**: una mala no arrastra a las demás de su página (sección 6).
 
 ```python
 # srl_schemas/account.py
@@ -170,11 +178,38 @@ class Account(RiotModel):
 
 ```python
 # srl_schemas/match.py
+from pydantic import Field
+
 from srl_schemas.base import RiotModel
 
 
 class MatchMetadata(RiotModel):
     match_id: str
+
+
+class PerkStats(RiotModel):
+    """Fragmentos de estadística elegidos."""
+
+    offense: int = 0
+    flex: int = 0
+    defense: int = 0
+
+
+class PerkStyleSelection(RiotModel):
+    perk: int
+
+
+class PerkStyle(RiotModel):
+    style: int
+    description: str = ""  # primaryStyle o subStyle
+    selections: list[PerkStyleSelection] = Field(default_factory=list)
+
+
+class Perks(RiotModel):
+    """Runas. `ml` las resta de `championStats` en el spike de stacks."""
+
+    stat_perks: PerkStats = Field(default_factory=PerkStats)
+    styles: list[PerkStyle] = Field(default_factory=list)
 
 
 class MatchParticipant(RiotModel):
@@ -205,6 +240,7 @@ class MatchParticipant(RiotModel):
     item4: int = 0
     item5: int = 0
     item6: int = 0
+    perks: Perks = Field(default_factory=Perks)
 
 
 class MatchInfo(RiotModel):
@@ -311,13 +347,15 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, JsonValue
+from pydantic import AwareDatetime, BaseModel, ConfigDict, JsonValue
 
 from srl_schemas.platform import Platform
 
 REDACTED_KEYS: frozenset[str] = frozenset(
     {
         # Identidad: nos basta el PUUID
+        "gameName",
+        "tagLine",
         "riotIdGameName",
         "riotIdName",
         "riotIdTagline",
@@ -345,6 +383,9 @@ class RawKind(StrEnum):
 class RawRecord[PayloadT](BaseModel):
     """Sobre que envuelve cada respuesta de Riot."""
 
+    # Manda la configuración del modelo exterior: sin esto, el error mostraría el payload
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     version: Literal[1] = 1
     kind: RawKind
     platform: Platform
@@ -359,17 +400,24 @@ def redact(payload: JsonValue) -> JsonValue:
 
 
 def raw_path(root: Path, kind: RawKind, platform: Platform, key: str) -> Path:
-    """`root/kind/platform/key.json.gz`. ValueError si key no cumple [A-Za-z0-9_-]+."""
+    """`root/kind/platform/key.json.gz`. `root` es `<data_dir>/raw` o `<data_dir>/quarantine`.
+
+    ValueError si key no cumple [A-Za-z0-9_-]+ de principio a fin (`fullmatch`).
+    """
     ...
 
 
 def dump_raw(record: RawRecord[JsonValue]) -> bytes:
-    """JSON UTF-8 comprimido con gzip."""
+    """JSON UTF-8 comprimido con gzip. No redacta: hay que llamar antes a `redact`."""
     ...
 
 
 def load_raw[RecordT: BaseModel](blob: bytes, record_type: type[RecordT]) -> RecordT:
-    """Uso: load_raw(blob, RawRecord[Match]). ValidationError si no cumple."""
+    """Uso: load_raw(blob, RawRecord[Match]).
+
+    ValueError si el gzip está corrupto. ValidationError, que también es ValueError, si el
+    contenido no cumple el modelo.
+    """
     ...
 ```
 
@@ -388,8 +436,13 @@ Reglas del contrato:
 
 - **La carpeta raíz es siempre un parámetro** `Path`. Solo los puntos de entrada leen `SRL_DATA_DIR`.
   Es necesario: cada agente trabaja en su worktree y `data/` no se comparte entre ellos.
+- **Qué raíz recibe cada función**: `raw_path` recibe la carpeta de la etapa (`<data_dir>/raw` o
+  `<data_dir>/quarantine`). Todo lo demás, incluido `srl_data`, recibe `data_dir`.
 - **Escribe** solo `srl_ingestion`; `srl_data` abre `raw/` en solo lectura.
-- `payload` es el JSON de Riot completo, salvo `REDACTED_KEYS`. Se redacta **antes** de tocar disco.
+- `payload` es el JSON de Riot completo, salvo `REDACTED_KEYS`. Se redacta **antes** de tocar disco. En
+  league-v4 faltan además las entradas que no validaron.
+- **Coherencia**: la carpeta de plataforma, el prefijo del ID, `platform` del sobre y `platformId` de la
+  partida dicen lo mismo. Lo comprueba `verify_raw`.
 - Escritura atómica: archivo `.tmp` en la misma carpeta y `os.replace`. Quien lee solo mira
   `*.json.gz`, así que nunca ve un archivo a medias.
 - **Clave de deduplicación**: `matchId`. Dos archivos de la misma partida tendrían la misma ruta, así
@@ -449,7 +502,7 @@ class Division(StrEnum):
 
 ```python
 # srl_riot_client/client.py
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from types import TracebackType
 from typing import Self
@@ -465,7 +518,7 @@ from srl_riot_client.settings import RiotSettings
 
 @dataclass(frozen=True, slots=True)
 class RiotPayload:
-    data: JsonValue  # tal como lo envió Riot, sin redactar
+    data: JsonValue = field(repr=False)  # sin redactar: fuera del repr para no filtrar PUUID
     fetched_at: datetime  # con zona horaria UTC
 
 
@@ -597,9 +650,13 @@ class RiotTimeoutError(RiotUnavailableError):
 Reintentos: máximo 5 intentos por llamada. Backoff exponencial con jitter completo, base 1 s y tope
 60 s. Timeout de 10 s por intento. `Retry-After` manda sobre el backoff y no se recorta.
 
+**El traceback tampoco filtra.** La excepción de `httpx` lleva la URL, con el PUUID o el nombre. Por eso
+el cliente lanza sus errores con `raise ... from None`. Un test busca una key y un PUUID canario en
+`traceback.format_exc()` y en los logs.
+
 Seguridad de la key: va solo en la cabecera `X-Riot-Token`, nunca en la URL. No se siguen
-redirecciones. El logger de `httpx` sube a `WARNING`, porque en `INFO` escribe la URL completa, que
-incluye el PUUID o el nombre.
+redirecciones. Los loggers de `httpx` y `httpcore` suben a `WARNING`, porque en niveles más bajos escriben
+la URL completa.
 
 ### 5. Rate limiter
 
@@ -633,6 +690,10 @@ class RateLimiter:
     def block(self, host: str, method: str | None, seconds: float) -> None:
         """Pausa un método, o el host entero si method es None."""
         ...
+
+    async def pause(self, seconds: float) -> None:
+        """Espera sin consumir cupo (backoff). Usa el `sleep` inyectado."""
+        ...
 ```
 
 Cada llamada consume cupo en **dos ámbitos**, ambos con el host como clave:
@@ -656,6 +717,10 @@ LAN y LAS comparten el cupo de `americas` sin código especial, porque la clave 
   - `X-Rate-Limit-Type: application` pausa el host entero durante `Retry-After`.
   - `method`, `service` o sin cabecera pausa solo ese método en ese host.
   - Si falta `Retry-After`, se usa el backoff. Pasa cuando el 429 viene del servicio interno [4].
+- `block` y `pause` no son lo mismo. `block` anota una pausa que respetan **todas** las llamadas de ese
+  ámbito, y se usa con un 429. `pause` hace esperar **solo a quien la llama**, y se usa para el backoff tras
+  un 5xx o un fallo de red. Está en el limitador para que los tests controlen toda espera con un solo
+  `sleep`.
 - Cada reintento vuelve a pasar por `acquire`.
 - El estado vive en memoria: **un solo proceso por key**. Tras reiniciar puede llegar un 429, que se
   absorbe con `Retry-After`.
@@ -667,18 +732,68 @@ no se descarga**. `state/ingestion.sqlite` solo evita repetir búsquedas:
 
 | Tabla | Columnas | Para qué |
 |---|---|---|
-| `player_scan` | `platform`, `queue`, `puuid` (PK), `scanned_until` | pedir solo IDs nuevos, con `start_time` |
+| `player_scan` | `platform`, `queue`, `puuid` (los tres son la PK), `scanned_until` | pedir solo IDs nuevos, con `start_time` |
 | `match_queue` | `match_id` (PK), `status` (`pending` o `skipped`), `reason` | no perder IDs ya encontrados ni insistir en un 404 |
 
-- Los IDs encontrados y el `scanned_until` del jugador se guardan en **la misma transacción**.
-- `scanned_until` es la hora de la búsqueda **menos 2 h**. Así no se pierde una partida que estaba en
-  curso al buscar. Repetir IDs no cuesta nada: ya se deduplican.
+- La clave de `player_scan` es triple porque un mismo jugador puede tener partidas en las dos colas. Con
+  solo el PUUID, buscar en SOLO ocultaría las de FLEX.
+- **Los IDs se paginan**: se suma 100 a `start` hasta recibir menos de 100.
+- Los IDs de **todas las páginas** y el `scanned_until` del jugador se guardan en **la misma transacción**.
+  Si se corta a mitad, ese jugador se busca de nuevo.
+- `scanned_until` es la hora de **inicio** de la búsqueda **menos 2 h**. Así no se pierde una partida que
+  estaba en curso al buscar. Repetir IDs no cuesta nada: ya se deduplican.
 - Borrar el SQLite nunca causa descargas repetidas de partidas; solo repite búsquedas.
 - El SQLite se abre en modo exclusivo. Un segundo crawler falla al arrancar, en vez de gastar el cupo.
 - Si hay `match` pero no `timeline`, al reanudar se pide solo lo que falta.
 - Se descartan los IDs sin prefijo `LA1_` o `LA2_` (p. ej. jugadores que cambiaron de servidor).
-- Antes de escribir se valida contra `srl_schemas`. Si falla, va a `quarantine/`, también redactado.
-  Con 20 fallos seguidos el crawler se detiene: Riot probablemente cambió el formato.
+- Antes de escribir se valida contra `srl_schemas`, siempre con `RawRecord[Modelo]`. Si falla, va a
+  `quarantine/`, también redactado.
+- En league-v4 se valida cada entrada: las buenas van a `raw/` y las malas a `quarantine/`, con la misma
+  clave. Si lo que falla es la liga entera (sin `tier` o `queue`), va completa a cuarentena.
+- Con 20 documentos fallidos seguidos el crawler se detiene: Riot probablemente cambió el
+  formato. Se corrige el modelo, se revalida la cuarentena y se reanuda.
+
+**Salir de la cuarentena.** El crawler nunca vuelve a pedir lo que está en `quarantine/`. Sin una salida, un
+error nuestro en un modelo dejaría esos documentos fuera para siempre. Un comando los revalida **sin red
+y sin key**:
+
+```bash
+python -m srl_ingestion revalidate
+```
+
+```python
+# srl_ingestion/revalidate.py
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True, slots=True)
+class RevalidateReport:
+    """Solo conteos: se puede pegar en un PR."""
+
+    recovered: int  # archivos que salieron enteros de la cuarentena
+    still_invalid: int  # archivos que siguen en cuarentena, enteros o en parte
+    unreadable: int  # gzip o sobre dañado; no se tocan
+    errors: Mapping[str, int]  # "missing info.participants.*.puuid" -> veces
+
+
+def revalidate(data_dir: Path) -> RevalidateReport:
+    """Pasa a `raw/` lo que ya cumple el modelo. No usa la red ni `RiotSettings`."""
+    ...
+```
+
+- Aplica `redact` otra vez, porque `REDACTED_KEYS` pudo crecer, y valida con `RawRecord[Modelo]`. Conserva
+  el `fetched_at` original: es la fecha del dato, no la del arreglo.
+- **Primero escribe en `raw/`** (archivo temporal y `os.replace`) **y después quita la copia de
+  `quarantine/`**. Si se corta en medio, el documento está en los dos sitios y basta con repetir.
+- Si `match` o `timeline` ya está en `raw/`, no se sobrescribe: solo se borra la copia en cuarentena.
+- En `league_entries`, las entradas recuperadas se **añaden** a su página de `raw/`, sin repetir PUUID. Las
+  que siguen mal se quedan en `quarantine/`.
+- Abre el SQLite en modo exclusivo, igual que el crawler: no pueden correr a la vez.
+- `errors` lleva tipo y ruta del campo, con `*` en lugar de los índices. Nunca el valor.
+- Un archivo ilegible no se puede recuperar. Si se borra a mano, el crawler lo descarga de nuevo.
+- Después hay que repetir `build_clean` (ADR 0003).
 
 La prueba de F1 no se fía del crawler. Relee los archivos y cuenta por **contenido**, no por nombre:
 
@@ -695,16 +810,18 @@ class IngestReport:
 
     complete_matches: int  # con match y timeline legibles
     distinct_match_ids: int  # valores distintos de metadata.matchId entre las completas
-    id_mismatches: int  # el nombre del archivo no coincide con metadata.matchId
+    id_mismatches: int  # nombre, carpeta, sobre, matchId y platformId no coinciden entre sí
     incomplete_matches: int  # falta match o timeline
-    unreadable_files: int
+    unreadable_files: int  # gzip corrupto o que no cumple el modelo
+    quarantined_files: int
     remakes: int  # incluidos en complete_matches
     by_segment: Mapping[str, int]  # "LA1|420|16.24" -> partidas
     fields_never_seen: tuple[str, ...]  # contadores modelados que Riot nunca envió
+    unmodeled_keys: tuple[str, ...]  # claves de Riot sin modelo; solo nombres, nunca valores
 
 
 def verify_raw(data_dir: Path) -> IngestReport:
-    """Recorre raw/ en solo lectura. No usa la red ni el SQLite."""
+    """Recorre raw/ y cuenta quarantine/, en solo lectura. No usa la red ni el SQLite."""
     ...
 ```
 
@@ -719,8 +836,13 @@ El criterio de F1 se cumple si, a la vez:
 Además, un test en CI corta el crawler a mitad, lo reanuda con `httpx.MockTransport` y comprueba que
 cada `match` y cada `timeline` se pidió una sola vez.
 
-**Se descarga por etapas**: primero un piloto de **200 partidas** para medir el peso en disco y
-validar los modelos con datos reales. Después, el resto.
+**Se descarga por etapas.** El crawler se construye antes, con HTTP simulado y sin key. Las dos descargas
+las lanza **el usuario**:
+
+1. **Piloto de 200 partidas.** Mide el peso en disco y valida los modelos con datos reales. Además se
+   revisa `unmodeled_keys`: `redact` es una lista negra, así que un campo personal nuevo de Riot se
+   guardaría sin avisar. Si aparece uno, se añade a `REDACTED_KEYS` y se borra lo descargado.
+2. **El resto**, hasta 20 000. `unmodeled_keys` se vuelve a revisar con cada parche nuevo.
 
 ### 7. Privacidad
 
@@ -740,6 +862,19 @@ Cómo se cumple "historial individual solo con opt-in":
   devolver las partidas de esa persona. Añadirla exige un ADR, opt-in y RSO (F7).
 - Un agregado con muy pocas partidas puede delatar a alguien. El mínimo se fija en el ADR de la API.
 - Ni logs, ni informes, ni fixtures, ni PR llevan PUUID o nombres reales.
+
+Cómo se evita que un error los filtre:
+
+- `hide_input_in_errors=True` va en `RiotModel` **y** en `RawRecord`, porque manda el modelo exterior.
+- Se valida siempre con `RawRecord[...]`. Un `TypeAdapter(list[LeagueEntry])` suelto sí muestra el valor.
+- De un `ValidationError` solo se registran el tipo de error, la ruta del campo y el conteo. La lista de
+  `errors()` no se registra: trae el valor recibido aunque esté activada la opción.
+
+Cómo se trabaja con los datos crudos en una sesión de agente:
+
+- Lo que una sesión imprime sale del PC hacia el proveedor del modelo. `data` y `ml` leen `raw/` **solo
+  con código** y muestran conteos, esquemas o agregados. Nunca un registro.
+- Cuando exista `clean/` (ADR 0003), `ml` usa solo esa capa.
 
 ### 8. Protocolo del spike de stacks
 
@@ -761,7 +896,7 @@ estadística que **sí** aparece en `championStats`. La idea es despejar lo que 
 | Ejecuta | `ml`, en `notebooks/`. `ingestion` solo entrega los datos |
 | Cuándo | Al llegar a ~2 000 partidas, después del piloto y en paralelo a la descarga. No la bloquea: el crudo ya conserva todo `championStats` |
 | Muestra | Mínimo 30 partidas por caso, de un solo parche, sin remakes. Si un caso no llega, su veredicto es "muestra insuficiente" |
-| Datos estáticos | Data Dragon de ese mismo parche (público, sin key) |
+| Datos estáticos | Data Dragon de ese mismo parche, descargado por `ingestion` (ADR 0003). Las runas elegidas salen de `perks` |
 | Control | Por cada estadística, 3 campeones **sin** stacks y sin otra fuente oculta de ella. Su residuo debería ser ~0 |
 | Límite de esfuerzo | Un notebook y un PR. Si el método del residuo no funciona, se cierra con veredicto negativo |
 | Entregable | Notebook reproducible y un ADR corto con la tabla de veredictos por caso. El ADR lo escribe `architect` con los datos de `ml` |
@@ -771,7 +906,9 @@ respuesta correcta es cero.
 
 Un caso es **inferible** si cumple las tres condiciones:
 
-1. En los controles, el error absoluto mediano del residuo es ≤ 5 % de la estadística observada.
+1. En los controles, el error absoluto mediano del residuo es ≤ 5 % de la estadística observada. Solo
+   cuentan los frames donde esa estadística llega a un **valor mínimo**: 50 en AP. Cerca de 0, un
+   porcentaje no significa nada. `ml` fija el mínimo de las demás **antes** de mirar los casos.
 2. En el caso, el residuo no baja en ≥ 95 % de los pasos entre frames (los stacks permanentes no
    bajan). No aplica a Dark Seal y Mejai's, que pierden stacks al morir: ahí debe bajar tras la muerte.
 3. En el último frame, la mediana del residuo supera el percentil 95 de los controles.
@@ -796,9 +933,13 @@ de F1; en ese caso el usuario decide si se recorta el modelo 4.
 
 **Recomendación: A**, con estas condiciones:
 
-- Clon propio fuera de las carpetas de los agentes (p. ej. `C:\srl-runner`), con su `.env` y su
-  carpeta de datos. Las sesiones de agentes corren en el mismo PC: si el `.env` estuviera en el repo
-  donde trabajan, podrían leerlo.
+- **La key nunca vive en el repo ni en los worktrees.** Solo en un clon aparte, fuera de las carpetas de
+  los agentes (p. ej. `C:\srl-runner`), con su `.env` y su carpeta de datos. Las sesiones de agentes
+  corren en el mismo PC y podrían leerla. Esta es la única barrera real (hallazgo H-01).
+- Una regla `deny` sobre `.env` y sobre ese clon es la **segunda** capa, no la primera: no cubre un script
+  que abra el archivo. La pone el gerente.
+- La key la lee solo `RiotSettings`. Ninguna otra herramienta carga ese `.env`; `just` tampoco, para no
+  dársela a pytest y a cada dependencia (hallazgo H-02).
 - Los agentes reciben la ruta de `raw/` por `SRL_DATA_DIR`, nunca la key. Leen los datos con código y
   no imprimen registros de jugadores.
 - **Personal key** en vez de la de desarrollo: mismo límite (20/s y 100 cada 2 min), pero la de
@@ -806,6 +947,17 @@ de F1; en ese caso el usuario decide si se recorta el modelo 4.
   **antes** del piloto.
 
 El diseño no depende de esta elección: cambia quién lanza el crawler, no el código.
+
+### 10. Pendiente del usuario
+
+Nada de esto bloquea el trabajo con datos sintéticos. Lo marcado con (*) va **antes del piloto**.
+
+| Tema | Recomendación |
+|---|---|
+| Canal y protección de la key (*) | Opción A de la sección 9, con clon aparte y regla `deny` |
+| Personal key (*) | Pedirla: la de desarrollo caduca cada 24 h |
+| Quitar `leaguePoints`, `wins` y `losses` del crudo (*) | Sí, añadiéndolos a `REDACTED_KEYS`. Ningún modelo los usa, y sin ellos no hay base para un ranking |
+| Cuándo se borra el crudo | Al cerrar el proyecto, al cambiar de titular de key o si una persona lo pide. Mientras tanto hace falta para reconstruir `clean/` |
 
 ## Cumplimiento de la política de Riot
 
@@ -819,7 +971,7 @@ Revisada contra `docs/context/riot-policy.md` y la política publicada [5].
 | Historial individual con opt-in | Sección 7 |
 | No identificar jugadores ocultos | No se guardan nombres ni se cruzan identidades |
 | No ser "data broker" | El crudo no se publica ni se comparte |
-| Key protegida | Solo en el `.env` de quien ejecuta, cabecera y HTTPS |
+| Key protegida | Solo en el `.env` del clon que ejecuta, cabecera y HTTPS |
 | Sin datos de Arena | Solo colas 420 y 440 |
 
 ## Consecuencias
@@ -843,7 +995,31 @@ Revisada contra `docs/context/riot-policy.md` y la política publicada [5].
 
 ## Fuera de este ADR
 
-Parquet, particiones y limpieza (ola 2), contrato de la API (ola 3) y descarga de Data Dragon.
+Parquet, particiones, limpieza y descarga de Data Dragon (ADR 0003) y contrato de la API (ADR 0004).
+
+## Enmiendas
+
+**2026-12-19 (W1-01b).** Origen: `docs/coordination/decisions.md`, `docs/security/W1-06-hallazgos.md` (H) y
+los hallazgos de `qa` citados en `tests/PLAN.md` (A).
+
+| Sección | Cambio | Origen |
+|---|---|---|
+| 2, 3, 7 | `hide_input_in_errors` en `RiotModel` y `RawRecord`; qué se registra de un error | decisión, H-06 |
+| 2 | `perks` en `MatchParticipant` | decisión (`ml`) |
+| 3 | Raíz de `raw_path` y de las demás funciones | decisión, A-05 |
+| 3 | `gameName` y `tagLine` en `REDACTED_KEYS` | decisión (`data`) |
+| 3 | `load_raw` lanza `ValueError` con un gzip corrupto | decisión, A-03 |
+| 3, 6 | Coherencia entre carpeta, prefijo, sobre y `platformId` | A-06 |
+| 4 | `raise ... from None`; `RiotPayload` no muestra `data` en su `repr` | decisión, H-07, A-01 |
+| 6 | Clave triple de `player_scan` y paginación de IDs | decisión, A-02 |
+| 6 | league-v4 se valida entrada por entrada | decisión (`ingestion`) |
+| 5 | `RateLimiter.pause()` entra en la API | gerente (`ingestion` ya la implementa) |
+| 6 | Comando `revalidate`: salida de la cuarentena sin red | A-04 |
+| 6 | `quarantined_files` y `unmodeled_keys` en `IngestReport`; revisión en el piloto | `tests/PLAN.md` (CT-23), H-11 |
+| 1, 6 | Crawler con HTTP simulado; el usuario lanza las descargas | decisión (`architect`) |
+| 7 | Los agentes no imprimen datos crudos | H-08 |
+| 8 | Valor mínimo en el criterio 1 del spike | decisión (`ml`) |
+| 9, 10 | La key fuera del repo; temas pendientes del usuario | H-01, H-02, H-12 |
 
 ## Fuentes
 
