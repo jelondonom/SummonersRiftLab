@@ -4,6 +4,7 @@ Transporte puro: autentica, limita, reintenta y devuelve JSON crudo.
 No valida contra modelos ni escribe archivos.
 """
 
+import asyncio
 import logging
 import math
 import re
@@ -220,8 +221,11 @@ class RiotClient:
             error: RiotError
             rate_limited = False
             try:
-                response = await self._http.get(url, params=params)
-            except httpx.TimeoutException:
+                # El timeout de httpx es por operación; este acota el intento entero.
+                # La espera de `acquire` queda fuera: no cuenta como respuesta lenta.
+                async with asyncio.timeout(TIMEOUT_SECONDS):
+                    response = await self._http.get(url, params=params)
+            except (TimeoutError, httpx.TimeoutException):
                 error = RiotTimeoutError(method)
             except httpx.HTTPError:
                 error = RiotUnavailableError(method)

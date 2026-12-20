@@ -1,6 +1,8 @@
 """Tests del cliente con `httpx.MockTransport`. Ninguno llama a Riot."""
 
+import asyncio
 import logging
+import time
 import traceback
 from datetime import UTC, datetime
 
@@ -12,6 +14,7 @@ from srl_riot_client import (
     Division,
     Platform,
     RankedQueue,
+    RateLimiter,
     RiotAuthError,
     RiotClient,
     RiotNotFoundError,
@@ -233,6 +236,35 @@ async def test_temporary_failure_then_success(client, riot, failure) -> None:  #
     riot.replies = [failure, httpx.Response(200, json={"ok": True})]
     assert (await client.get_match("LA1_1")).data == {"ok": True}
     assert len(riot.requests) == 2
+
+
+async def test_timeout_limits_the_whole_attempt(  # type: ignore[no-untyped-def]
+    settings, clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """I-01: el timeout de httpx es por operación; una respuesta a cuentagotas lo esquiva."""
+    monkeypatch.setattr(client_module, "TIMEOUT_SECONDS", 0.05)
+    attempts = 0
+
+    async def trickle():  # type: ignore[no-untyped-def]
+        for _ in range(20):  # cada trozo llega a tiempo; el total son 0,4 s
+            await asyncio.sleep(0.02)
+            yield b" "
+        yield b"{}"
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        return httpx.Response(200, content=trickle())
+
+    limiter = RateLimiter({1: 20}, clock=clock, sleep=clock.sleep)
+    client = RiotClient(settings, limiter=limiter, transport=httpx.MockTransport(slow))
+    started = time.monotonic()
+    async with client:
+        with pytest.raises(RiotTimeoutError) as caught:
+            await client.get_match("LA1_1")
+    assert attempts == 5
+    assert time.monotonic() - started < 1  # sin el tope serían unos 2 s
+    assert caught.value.__context__ is None
 
 
 def test_backoff_has_full_jitter_and_a_cap(monkeypatch: pytest.MonkeyPatch) -> None:
