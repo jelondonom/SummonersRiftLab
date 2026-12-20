@@ -6,14 +6,9 @@ Sigue el ADR 0003; si este plan y el ADR difieren, manda el ADR. Aquí solo va e
 
 `raw/` + `static/` → `clean/` en Parquet, sin PUUID, reproducible y consultable con DuckDB.
 
-## Entrega en dos PR
+## Entrega
 
-| PR | Contenido | Desbloquea |
-|---|---|---|
-| 1 | esquemas pandera, `layout`, `connect`, `make_sample` | EDA de `ml` (W2-04) |
-| 2 | `players`, `build_clean`, `write_features` | datos reales |
-
-`Patch.patch_id` ya está en `srl_schemas` (W1-02).
+Implementado en un solo PR (W2-03).
 
 ## Módulos
 
@@ -23,11 +18,12 @@ Sigue el ADR 0003; si este plan y el ADR difieren, manda el ADR. Aquí solo va e
 | `schemas.py` | un `DataFrameSchema` de pandera por tabla: tipos, nulos, rangos y claves |
 | `rows.py` | funciones puras: modelos de Riot → filas de cada tabla |
 | `rules.py` | reglas `discarded` e `invalid` |
+| `static.py` | Data Dragon → `champions` e `items` |
 | `elo.py` | foto de league-v4 más cercana (máx. 14 días) |
 | `players.py` | sal local y `player_key` (HMAC) |
 | `build.py` | orquesta y escribe `BuildReport` y `_build.json` |
 | `store.py` | `connect` y `write_features` |
-| `testing.py` | `make_sample` |
+| `testing.py` | `make_raw` y `make_sample` (2 plataformas, 3 parches) |
 
 ## Flujo de `build_clean`
 
@@ -59,10 +55,9 @@ Sigue el ADR 0003; si este plan y el ADR difieren, manda el ADR. Aquí solo va e
 - `build_clean` de punta a punta sobre un `raw/` sintético en `tmp_path`, dos veces: igual resultado.
 - `make_sample` pasa los mismos esquemas que `build_clean`.
 
-## Abierto (decide el gerente)
+## Decidido
 
-- **Runas.** `participants` (ADR 0003 §3) no tiene columnas de runas y `ml` las necesita para el
-  spike de stacks. Propuesta: `perk_ids` (lista), `primary_style`, `sub_style`, `stat_offense`,
-  `stat_flex`, `stat_defense`.
+- **Runas.** `participants` lleva `perk_ids`, `primary_style`, `sub_style`, `stat_offense`,
+  `stat_flex` y `stat_defense`.
 - **Seudónimo.** El ADR 0003 pide `player_key`; `packages/ml/PLAN.md` dice que v1 no lo usa. Se sigue
   el ADR.

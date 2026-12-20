@@ -2,7 +2,7 @@
 
 Fuente de verdad de los modelos: `packages/schemas`. Contratos: ADR 0002 (crudo) y ADR 0003 (Parquet).
 
-Hoy documenta la capa **cruda**. Las tablas de `clean/` se añaden con W2-03.
+Documenta la capa **cruda** y las [tablas limpias](#tablas-limpias-clean-adr-0003).
 
 ## Cómo leer las tablas
 
@@ -138,6 +138,101 @@ No se guarda en disco en F1.
 |---|---|---|---|---|
 | `puuid` | texto | account-v1 | **dato personal** | obligatorio |
 | `game_name`, `tag_line` | texto | account-v1 | **dato personal** | `= nulo` |
+
+## Tablas limpias (`clean/`, ADR 0003)
+
+Las crea `build_clean` y se leen con `connect` (vistas `clean.<tabla>`). `platform` y `patch_id`
+salen de la ruta (`patch_id` = mayor × 100 + menor, p. ej. 1624) y están en todas las vistas
+(`champions` e `items` solo tienen `patch_id`). Sin nulos salvo donde se indica. Los números no
+pueden ser negativos salvo `current_gold`, `armor` y `magic_resist`.
+
+### `matches` (clave `match_id`)
+
+| Columna | Tipo | Descripción |
+|---|---|---|
+| `match_id` | texto | ID de la partida |
+| `patch` | texto | `16.24` |
+| `game_version` | texto | versión completa |
+| `queue_id` | int16 | 420 o 440 |
+| `started_at` | timestamp UTC | inicio |
+| `duration_s` | int32 | duración en s |
+| `ingested_at` | timestamp UTC | `fetched_at` del crudo |
+
+### `participants` (clave `match_id`, `participant_id`)
+
+| Columna | Tipo | Descripción |
+|---|---|---|
+| `match_id`, `participant_id` | texto, int8 | `participant_id` 1..10 |
+| `player_key` | texto | seudónimo: HMAC del PUUID con sal local. **Dato personal** |
+| `team_id` | int16 | 100 o 200 |
+| `champion_id` | int32 | unir con `champions` por este ID, nunca por nombre |
+| `role` | texto, **nulo** | `TOP`, `JUNGLE`, `MIDDLE`, `BOTTOM`, `UTILITY`; nulo si Riot no lo dio |
+| `win` | bool | ganó |
+| `tier` | texto, **nulo** | foto de league-v4 más cercana (≤ 14 días). No es el elo exacto al jugar |
+| `tier_gap_days` | float32, **nulo** | días entre la foto y la partida |
+| `champ_level`, `champ_experience` | int | valores finales |
+| `kills`, `deaths`, `assists` | int16 | KDA |
+| `gold_earned`, `damage_to_champions` | int32 | totales |
+| `minions_killed`, `jungle_minions_killed` | int16 | CS por origen |
+| `item0` … `item6` | int32 | ítems al final; 0 es casilla vacía |
+| `perk_ids` | lista de int32 | runas: árbol primario y luego secundario; vacía si no hay |
+| `primary_style`, `sub_style` | int32 | árbol primario y secundario; 0 si no hay |
+| `stat_offense`, `stat_flex`, `stat_defense` | int32 | fragmentos; 0 si no hay |
+
+### `frames` (clave `match_id`, `participant_id`, `frame_index`)
+
+| Columna | Tipo | Descripción |
+|---|---|---|
+| `match_id`, `participant_id` | texto, int8 | |
+| `frame_index` | int16 | 0, 1, 2… |
+| `is_final` | bool | último frame; cae al terminar, no en un minuto exacto |
+| `timestamp_ms` | int32 | ms desde el inicio |
+| `total_gold`, `current_gold`, `xp` | int32 | oro acumulado, oro sin gastar, experiencia |
+| `level` | int8 | nivel |
+| `minions_killed`, `jungle_minions_killed`, `cs` | int16 | `cs` = súbditos + jungla |
+| `damage_to_champions` | int32 | acumulado |
+| `ability_power`, `armor`, `attack_damage`, `attack_speed`, `health_max`, `magic_resist` | int32 | estadísticas en el frame |
+
+### `events` (clave `match_id`, `event_index`)
+
+Tipos guardados: `ITEM_PURCHASED`, `ITEM_SOLD`, `ITEM_DESTROYED`, `ITEM_UNDO`, `LEVEL_UP`,
+`SKILL_LEVEL_UP`, `CHAMPION_KILL`, `ELITE_MONSTER_KILL`, `BUILDING_KILL`.
+
+| Columna | Tipo | Descripción |
+|---|---|---|
+| `match_id`, `event_index` | texto, int32 | orden dentro de la partida |
+| `timestamp_ms`, `type` | int32, texto | cuándo y qué |
+| `participant_id`, `killer_id`, `victim_id` | int8, **nulo** | 1..10; nulo si no aplica o fue nadie |
+| `assist_ids` | lista de int8, **nulo** | asistentes |
+| `item_id`, `before_id`, `after_id` | int32, **nulo** | ítem; antes y después de `ITEM_UNDO` |
+| `level`, `skill_slot` | int8, **nulo** | nivel alcanzado, habilidad subida |
+| `team_id` | int16, **nulo** | equipo que **se beneficia** (en `BUILDING_KILL`, el contrario al dueño) |
+| `monster_type`, `monster_sub_type` | texto, **nulo** | monstruo élite |
+| `building_type`, `tower_type` | texto, **nulo** | edificio |
+
+`CHAMPION_KILL` no trae equipo: sale de `killer_id`.
+
+### `champions` e `items` (por `patch_id`, desde Data Dragon)
+
+| Tabla | Columnas |
+|---|---|
+| `champions` | `champion_id`, `champion_key`, `name` (es_MX), `tags`; base y `*_per_level` de `health`, `armor`, `magic_resist`, `attack_damage`, `attack_speed` |
+| `items` | `item_id`, `name`, `gold_total`, `on_summoners_rift`, `builds_from`, `builds_into`, `health`, `ability_power`, `attack_damage`, `armor`, `magic_resist` |
+
+`attack_damage_per_level` es **nulo** si Data Dragon trae 0 en todos los campeones de ese parche.
+
+### Partidas apartadas (`rejected/clean.parquet`)
+
+Columnas: `match_id`, `platform`, `patch_id` (nulo si no se pudo leer), `kind`, `rule`, `detail`.
+Una partida apartada no está en ninguna de las cuatro tablas de partida. `detail` nombra el campo y
+el tipo de error, nunca el valor.
+
+| `kind` | `rule` |
+|---|---|
+| `discarded` (normal) | `remake`, `partida_abortada`, `cola_no_ranked`, `falta_match_o_timeline` |
+| `invalid` (anormal) | `documento_ilegible`, `esquema`, `identificadores_incoherentes`, `participantes_distintos_de_10`, `frames_incompletos`, `fecha_imposible` |
+
+Con más del 1 % de partidas `invalid`, `build_clean` falla y `clean/` no se puede leer.
 
 ## Privacidad
 
