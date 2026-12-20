@@ -1,24 +1,52 @@
 import type { Metadata } from "next";
 import Form from "next/form";
-import { CurveGrid } from "@/components/curve-grid";
-import { EXAMPLE_CHAMPIONS, findChampion } from "@/lib/example-data";
+import type { ReactNode } from "react";
+import { ApiErrorPanel } from "@/components/api-error-panel";
+import { CurveGrid, type MetricData } from "@/components/curve-grid";
+import { SegmentSelect } from "@/components/segment-select";
+import {
+  type CurrentRelease,
+  getChampion,
+  getCurrentRelease,
+  getCurve,
+  listChampions,
+} from "@/lib/api/client";
+import type { Champion, Metric, Segment } from "@/lib/api/types";
+import { METRICS, segmentLabel } from "@/lib/labels";
+import { commonSegments, pickSegment, segmentKey } from "@/lib/segments";
+import { compareTable } from "@/lib/tables";
 
 export const metadata: Metadata = { title: "Comparar" };
 
-function ChampionSelect({ name, label, value }: { name: string; label: string; value: string }) {
+const STYLES = [
+  { color: "var(--series-1)", mark: "A" },
+  { color: "var(--series-2)", mark: "B", dash: "6 4" },
+];
+
+function ChampionSelect({
+  name,
+  label,
+  value,
+  champions,
+}: {
+  name: string;
+  label: string;
+  value: string;
+  champions: Champion[];
+}) {
   return (
-    <label className="flex flex-col gap-1 text-sm">
+    <label className="flex min-w-0 flex-col gap-1 text-sm">
       {label}
       <select
         key={value}
         name={name}
         defaultValue={value}
         required
-        className="rounded border border-line bg-surface px-3 py-2"
+        className="max-w-full rounded border border-line bg-surface px-3 py-2"
       >
         <option value="">Elige un campeón</option>
-        {EXAMPLE_CHAMPIONS.map((champion) => (
-          <option key={champion.id} value={champion.id}>
+        {champions.map((champion) => (
+          <option key={champion.champion_id} value={champion.champion_id}>
             {champion.name}
           </option>
         ))}
@@ -27,30 +55,127 @@ function ChampionSelect({ name, label, value }: { name: string; label: string; v
   );
 }
 
+async function curveData(release: CurrentRelease, champions: Champion[], segment: Segment) {
+  const entries = await Promise.all(
+    METRICS.map(async (metric): Promise<[Metric, MetricData]> => {
+      const series = [];
+      for (const [i, champion] of champions.entries()) {
+        const curve = await getCurve(release, champion.champion_id, segment, metric.id);
+        if (!curve.ok) return [metric.id, { failure: curve }];
+        series.push({ name: champion.name, points: curve.data.points, ...STYLES[i]! });
+      }
+      return [metric.id, { series, table: compareTable(series) }];
+    }),
+  );
+  return Object.fromEntries(entries) as Record<Metric, MetricData>;
+}
+
+interface Comparison {
+  segmentSelect?: ReactNode;
+  result: ReactNode;
+}
+
+async function comparison(
+  release: CurrentRelease,
+  champions: [Champion, Champion],
+  requested: string | undefined,
+): Promise<Comparison> {
+  const [first, second] = champions;
+  const one = await getChampion(release, first.champion_id);
+  if (!one.ok) return { result: <ApiErrorPanel failure={one} /> };
+  const two = await getChampion(release, second.champion_id);
+  if (!two.ok) return { result: <ApiErrorPanel failure={two} /> };
+
+  const segments = commonSegments(one.data.segments, two.data.segments);
+  const { selected, fallback } = pickSegment(segments, requested);
+  if (!selected) {
+    return { result: <p>Estos campeones no comparten ningún grupo con muestra suficiente.</p> };
+  }
+  const data = await curveData(release, champions, selected.segment);
+
+  return {
+    segmentSelect: <SegmentSelect segments={segments} value={segmentKey(selected.segment)} />,
+    result: (
+      <>
+        <p className="mb-4 text-muted">
+          Parche {release.patch} · {segmentLabel(selected.segment)}. Medianas de valores acumulados
+          por minuto.
+        </p>
+        {fallback && (
+          <p role="status" className="mb-4">
+            El grupo pedido no está publicado para los dos. Se muestra otro.
+          </p>
+        )}
+        <CurveGrid data={data} />
+      </>
+    ),
+  };
+}
+
 export default async function ComparePage({ searchParams }: PageProps<"/comparar">) {
-  const { a, b } = await searchParams;
-  const first = typeof a === "string" ? findChampion(a) : undefined;
-  const second = typeof b === "string" ? findChampion(b) : undefined;
+  const { a, b, segmento } = await searchParams;
+  const title = <h1 className="mb-6 text-2xl font-semibold">Comparar campeones</h1>;
+
+  const release = await getCurrentRelease();
+  if (!release.ok) {
+    return (
+      <>
+        {title}
+        <ApiErrorPanel failure={release} />
+      </>
+    );
+  }
+  const list = await listChampions(release.data);
+  if (!list.ok) {
+    return (
+      <>
+        {title}
+        <ApiErrorPanel failure={list} />
+      </>
+    );
+  }
+
+  const champions = [...list.data.champions].sort((x, y) =>
+    x.name.localeCompare(y.name, "es", { numeric: true }),
+  );
+  const first = champions.find((c) => String(c.champion_id) === a);
+  const second = champions.find((c) => String(c.champion_id) === b);
+
+  let shown: Comparison;
+  if (!first || !second) {
+    shown = { result: <p>Elige dos campeones para ver sus curvas.</p> };
+  } else if (first === second) {
+    shown = { result: <p>Elige dos campeones distintos.</p> };
+  } else {
+    shown = await comparison(
+      release.data,
+      [first, second],
+      typeof segmento === "string" ? segmento : undefined,
+    );
+  }
 
   return (
     <>
-      <h1 className="mb-6 text-2xl font-semibold">Comparar campeones</h1>
-
+      {title}
       <Form action="/comparar" className="mb-8 flex flex-wrap items-end gap-3">
-        <ChampionSelect name="a" label="Campeón A" value={first?.id ?? ""} />
-        <ChampionSelect name="b" label="Campeón B" value={second?.id ?? ""} />
+        <ChampionSelect
+          name="a"
+          label="Campeón A"
+          value={first ? String(first.champion_id) : ""}
+          champions={champions}
+        />
+        <ChampionSelect
+          name="b"
+          label="Campeón B"
+          value={second ? String(second.champion_id) : ""}
+          champions={champions}
+        />
+        {shown.segmentSelect}
         <button type="submit" className="rounded border border-line px-4 py-2">
           Comparar
         </button>
       </Form>
-
-      {!first || !second ? (
-        <p>Elige dos campeones para ver sus curvas.</p>
-      ) : first.id === second.id ? (
-        <p>Elige dos campeones distintos.</p>
-      ) : (
-        <CurveGrid champions={[first, second]} />
-      )}
+      {shown.result}
     </>
   );
 }
