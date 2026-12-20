@@ -1,6 +1,6 @@
 # ADR 0002 — Contratos de ingesta y datos
 
-- Estado: aceptado (PR #4), enmendado el 2026-12-19
+- Estado: aceptado (PR #4), enmendado el 2026-12-19 y el 2026-12-20
 - Fecha: 2026-12-18
 - Tarea: W1-01, enmienda W1-01b (cambios al final, en "Enmiendas")
 - Afecta a: `data` (W1-02), `ingestion` (W1-03 y crawler), `ml` (spike de stacks)
@@ -72,7 +72,7 @@ con PUUID inventados. Tras el piloto se cambian por grabaciones anonimizadas.
 - **Errores sin datos personales**: `hide_input_in_errors=True`, para que el texto del error no repita un
   PUUID o un nombre. Reglas de uso en la sección 7.
 - **Obligatorios** (sin valor por defecto): identidad, claves de unión y valores que nunca son 0. Si
-  falta uno, el documento va a cuarentena.
+  falta uno, el documento va a cuarentena; en league-v4 solo se salta esa entrada (sección 3).
 - **Contadores**: valen 0 si Riot no los envía (punto 4 del contexto).
 - **Valores de texto** (roles, tipos de evento): `str`, no enum. Un valor nuevo no rompe la lectura.
 
@@ -160,8 +160,8 @@ No se modelan `leaguePoints`, `wins` ni `losses`: el elo es solo una etiqueta pa
 Así el contrato no da pie a un ranking alternativo.
 
 El esquema de la comunidad [6] marca `tier`, `rank` y `queue` como opcionales. Aquí son obligatorios:
-una entrada sin elo o sin cola no sirve para segmentar y va a cuarentena. Se valida **entrada por
-entrada**: una mala no arrastra a las demás de su página (sección 6).
+una entrada sin elo o sin cola no sirve para segmentar y no se usa. Se valida **entrada por
+entrada**: una mala no arrastra a las demás de su página (sección 3).
 
 ```python
 # srl_schemas/account.py
@@ -439,8 +439,11 @@ Reglas del contrato:
 - **Qué raíz recibe cada función**: `raw_path` recibe la carpeta de la etapa (`<data_dir>/raw` o
   `<data_dir>/quarantine`). Todo lo demás, incluido `srl_data`, recibe `data_dir`.
 - **Escribe** solo `srl_ingestion`; `srl_data` abre `raw/` en solo lectura.
-- `payload` es el JSON de Riot completo, salvo `REDACTED_KEYS`. Se redacta **antes** de tocar disco. En
-  league-v4 faltan además las entradas que no validaron.
+- `payload` es el JSON de Riot completo, salvo `REDACTED_KEYS`. Se redacta **antes** de tocar disco.
+- **league-v4 se guarda por página y se valida por entrada**, tanto en `league_entries` como en
+  `league_apex`. La página va completa a `raw/`, también con sus entradas inválidas. Por eso **quien lee
+  debe validar entrada por entrada**, saltar las malas y contarlas. Leer la página de golpe con
+  `RawRecord[list[LeagueEntry]]` o `RawRecord[ApexLeague]` la rechazaría entera por una sola entrada.
 - **Coherencia**: la carpeta de plataforma, el prefijo del ID, `platform` del sobre y `platformId` de la
   partida dicen lo mismo. Lo comprueba `verify_raw`.
 - Escritura atómica: archivo `.tmp` en la misma carpeta y `os.replace`. Quien lee solo mira
@@ -748,9 +751,17 @@ no se descarga**. `state/ingestion.sqlite` solo evita repetir búsquedas:
 - Se descartan los IDs sin prefijo `LA1_` o `LA2_` (p. ej. jugadores que cambiaron de servidor).
 - Antes de escribir se valida contra `srl_schemas`, siempre con `RawRecord[Modelo]`. Si falla, va a
   `quarantine/`, también redactado.
-- En league-v4 se valida cada entrada: las buenas van a `raw/` y las malas a `quarantine/`, con la misma
-  clave. Si lo que falla es la liga entera (sin `tier` o `queue`), va completa a cuarentena.
-- Con 20 documentos fallidos seguidos el crawler se detiene: Riot probablemente cambió el
+- En league-v4 el crawler solo usa los PUUID de las entradas válidas. A `quarantine/` va únicamente un
+  documento roto como tal:
+
+  | Documento | `raw/` | `quarantine/` |
+  |---|---|---|
+  | `league_entries` | es una lista, aunque tenga entradas inválidas | no es una lista |
+  | `league_apex` | trae `tier`, `queue` y una lista `entries`, aunque tenga entradas inválidas | falta alguno de los tres |
+
+- Una página con entradas pero **ninguna válida** también va a `raw/`, pero cuenta como documento fallido
+  para el corte de 20, y `verify_raw` la suma en `unreadable_files`.
+- Con 20 documentos fallidos seguidos **del mismo tipo** el crawler se detiene: Riot probablemente cambió el
   formato. Se corrige el modelo, se revalida la cuarentena y se reanuda.
 
 **Salir de la cuarentena.** El crawler nunca vuelve a pedir lo que está en `quarantine/`. Sin una salida, un
@@ -773,7 +784,7 @@ class RevalidateReport:
     """Solo conteos: se puede pegar en un PR."""
 
     recovered: int  # archivos que salieron enteros de la cuarentena
-    still_invalid: int  # archivos que siguen en cuarentena, enteros o en parte
+    still_invalid: int  # archivos que siguen en cuarentena
     unreadable: int  # gzip o sobre dañado; no se tocan
     errors: Mapping[str, int]  # "missing info.participants.*.puuid" -> veces
 
@@ -787,9 +798,9 @@ def revalidate(data_dir: Path) -> RevalidateReport:
   el `fetched_at` original: es la fecha del dato, no la del arreglo.
 - **Primero escribe en `raw/`** (archivo temporal y `os.replace`) **y después quita la copia de
   `quarantine/`**. Si se corta en medio, el documento está en los dos sitios y basta con repetir.
-- Si `match` o `timeline` ya está en `raw/`, no se sobrescribe: solo se borra la copia en cuarentena.
-- En `league_entries`, las entradas recuperadas se **añaden** a su página de `raw/`, sin repetir PUUID. Las
-  que siguen mal se quedan en `quarantine/`.
+- Si el documento ya está en `raw/`, no se sobrescribe: solo se borra la copia en cuarentena.
+- Las entradas inválidas de league no pasan por aquí: ya están en `raw/`. Tras corregir el modelo, basta
+  con volver a leer la página.
 - Abre el SQLite en modo exclusivo, igual que el crawler: no pueden correr a la vez.
 - `errors` lleva tipo y ruta del campo, con `*` en lugar de los índices. Nunca el valor.
 - Un archivo ilegible no se puede recuperar. Si se borra a mano, el crawler lo descarga de nuevo.
@@ -1020,6 +1031,16 @@ los hallazgos de `qa` citados en `tests/PLAN.md` (A).
 | 7 | Los agentes no imprimen datos crudos | H-08 |
 | 8 | Valor mínimo en el criterio 1 del spike | decisión (`ml`) |
 | 9, 10 | La key fuera del repo; temas pendientes del usuario | H-01, H-02, H-12 |
+
+**2026-12-20 (W1-01b).** Origen: `docs/coordination/decisions.md`. Ajusta el ADR a lo ya programado en
+`srl_ingestion` y `srl_data`. Sustituye a lo que la enmienda anterior decía sobre separar las entradas
+inválidas de league.
+
+| Sección | Cambio | Origen |
+|---|---|---|
+| 2, 3, 6 | La página de league va completa a `raw/` y se valida por entrada, también en apex | decisión (`ingestion`) |
+| 6 | `quarantine/` solo recibe documentos de league rotos; `revalidate` ya no une entradas | la misma |
+| 6 | El corte de 20 fallos se cuenta por tipo de documento | código de W2-05 |
 
 ## Fuentes
 
