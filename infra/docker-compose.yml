@@ -60,6 +60,42 @@ services:
       retries: 10
       start_period: 30s
 
+  # Tarea de un solo uso: lleva la base a la última versión con el usuario escritor.
+  migrate:
+    image: srl-api:dev # la construye el servicio `api`
+    pull_policy: never
+    restart: "no"
+    command: ["python", "-m", "srl_api.db.migrate"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-srl}:${POSTGRES_PASSWORD:-srl}@postgres:5432/${POSTGRES_DB:-srl}
+    healthcheck:
+      disable: true # el de la imagen es para la API
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Tarea de un solo uso: crea o actualiza el usuario de solo lectura de la API.
+  db-roles:
+    image: postgres:16.16-alpine
+    restart: "no"
+    command:
+      - sh
+      - -c
+      # $$ evita que compose sustituya la variable; la resuelve el shell del contenedor.
+      - psql -q -v reader="$$DB_READER_USER" -v reader_password="$$DB_READER_PASSWORD" -v db="$$PGDATABASE" -f /reader.sql
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-srl}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-srl}
+      PGDATABASE: ${POSTGRES_DB:-srl}
+      DB_READER_USER: ${DB_READER_USER:-srl_api}
+      DB_READER_PASSWORD: ${DB_READER_PASSWORD:-srl_api}
+    volumes:
+      - ./postgres/reader.sql:/reader.sql:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
   api:
     # Imagen propia (infra/api/Dockerfile). El contexto es la raíz del repo (workspace de uv).
     build:
@@ -75,9 +111,15 @@ services:
       SRL_API_ALLOWED_HOSTS: ${SRL_API_ALLOWED_HOSTS:-localhost,127.0.0.1}
       # Sin valor: solo se pasa si está definida (vacía anularía el origen local por defecto).
       SRL_API_CORS_ORIGINS:
+      # Usuario de solo lectura: la API nunca recibe las credenciales del escritor.
+      DATABASE_URL: postgresql+psycopg://${DB_READER_USER:-srl_api}:${DB_READER_PASSWORD:-srl_api}@postgres:5432/${POSTGRES_DB:-srl}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     # Healthcheck: el HEALTHCHECK del Dockerfile (GET /health).
+    # No usa /ready: responde 503 mientras no haya datos publicados.
+    depends_on:
+      db-roles:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:

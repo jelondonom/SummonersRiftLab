@@ -20,15 +20,16 @@ fmt:
 types:
     uv run python -m mypy
 
+# python -m: Control de aplicaciones de Windows puede bloquear pytest.exe
 test:
-    uv run pytest
+    uv run python -m pytest
 
 # Todo lo que corre CI
 check: lint types test
 
 # python -m: Control de aplicaciones de Windows puede bloquear uvicorn.exe
 # API local (activa /docs). Para otro modo: $env:SRL_API_ENV antes de `just api`.
-api $SRL_API_ENV=env("SRL_API_ENV", "local"):
+api $SRL_API_ENV=env("SRL_API_ENV", "local") $DATABASE_URL=env("DATABASE_URL", "postgresql+psycopg://srl_api:srl_api@127.0.0.1:5433/srl"):
     uv run python -m uvicorn srl_api.main:app --reload
 
 # ---------- Infraestructura local (Postgres + MLflow + API) ----------

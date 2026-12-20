@@ -30,6 +30,7 @@ updates:
         update-types: ["version-update:semver-major"]
       # Imagen propia (se construye aquí): no existe en ningún registro.
       - dependency-name: "srl-mlflow"
+      - dependency-name: "srl-api"
   # Frontend (pnpm se declara como npm).
   - package-ecosystem: "npm"
     directory: "/apps/web"
@@ -39,3 +40,9 @@ updates:
       # Un solo PR para parches y menores (next y eslint-config-next van a la par).
       web-menores:
         update-types: ["minor", "patch"]
+    ignore:
+      # Saltos mayores: se hacen a mano (deben ir a la par de Node y de Next).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
