@@ -25,8 +25,8 @@
 | 2026-12-19 | ml | Generador sintético propio | Se conserva para EDA y tests; `make_sample` con 3 parches | No |
 
 ## Pendiente del usuario
-- Muestra mínima publicable (recomendado: 100 partidas y 30 jugadores, ya en ADR 0004).
-- Protección de la key (H-01): clon aparte y regla `deny` sobre `.env`.
+- Personal key de Riot y clon aparte (K-01).
+- Parches a descargar (recomendado: tres consecutivos).
 - Correo `noreply` en los commits.
-- Parches a descargar (recomendado: tres consecutivos) y personal key.
+- Regla `deny` sobre `.env` en `.claude/settings.json`.
 - Antes de hacer público el producto: herramienta para borrar los datos de una persona.

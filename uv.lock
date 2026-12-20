@@ -12,10 +12,10 @@ resolution-markers = [
     "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
-    "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
-    "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
@@ -3386,23 +3386,35 @@ name = "srl-features"
 version = "0.1.0"
 source = { editable = "packages/features" }
 dependencies = [
+    { name = "duckdb" },
+    { name = "numpy" },
+    { name = "pandas" },
+    { name = "pandera", extra = ["pandas"] },
     { name = "srl-data" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "srl-data", editable = "packages/data" }]
+requires-dist = [
+    { name = "duckdb", specifier = ">=1.1" },
+    { name = "numpy", specifier = ">=2" },
+    { name = "pandas", specifier = ">=2.2" },
+    { name = "pandera", extras = ["pandas"], specifier = ">=0.21" },
+    { name = "srl-data", editable = "packages/data" },
+]
 
 [[package]]
 name = "srl-ingestion"
 version = "0.1.0"
 source = { editable = "packages/ingestion" }
 dependencies = [
+    { name = "httpx" },
     { name = "srl-riot-client" },
     { name = "srl-schemas" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "httpx", specifier = ">=0.27" },
     { name = "srl-riot-client", editable = "packages/riot_client" },
     { name = "srl-schemas", editable = "packages/schemas" },
 ]
