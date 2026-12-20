@@ -85,7 +85,8 @@ incumplen cada comprobación.
 
 `synthetic_clean` inventa partidas con las tablas del ADR 0003. Campeones e ítems son ficticios, a
 propósito: nadie debe confundir sus cifras con el juego real. Incluye tres parches, porque el split
-temporal necesita tres; la muestra prevista en `srl_data` (`make_sample`) trae dos.
+temporal necesita tres, y una señal conocida que los tests comprueban. Es más rápido que
+`srl_data.testing.make_sample`, que en cambio pasa por la limpieza real y trae todas las columnas.
 
-`clean.champions` e `clean.items` solo llevan aquí las columnas que se usan. Faltan las estadísticas base
-y los valores planos, que hará falta añadir para el spike de stacks.
+Solo lleva las columnas que se usan. Faltan las runas, las estadísticas base y los valores planos de los
+ítems: para eso, `make_sample`.
