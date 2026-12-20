@@ -36,8 +36,8 @@ def _rejected(data_dir: Path) -> pd.DataFrame:
     return pd.read_parquet(data_dir / "rejected" / "clean.parquet")
 
 
-def test_report_and_tables(data_dir: Path) -> None:
-    report = build_clean(data_dir, batch_matches=2)
+def test_report_and_tables(full_data_dir: Path) -> None:
+    report = build_clean(full_data_dir, batch_matches=2)
 
     assert (report.matches_read, report.matches_kept) == (12, 12)
     assert report.discarded == report.invalid == {}
@@ -45,11 +45,13 @@ def test_report_and_tables(data_dir: Path) -> None:
     assert report.rows["champions"] == 75
     for table in CleanTable:
         assert report.rows[table.value] > 0
-        assert _query(data_dir, f"SELECT count(*) FROM clean.{table.value}") == [
+        assert _query(full_data_dir, f"SELECT count(*) FROM clean.{table.value}") == [
             (report.rows[table.value],)
         ]
-    assert _query(data_dir, "SELECT DISTINCT platform, patch_id FROM clean.matches ORDER BY ALL")
-    assert _rejected(data_dir).empty
+    assert _query(
+        full_data_dir, "SELECT DISTINCT platform, patch_id FROM clean.matches ORDER BY ALL"
+    )
+    assert _rejected(full_data_dir).empty
 
 
 def test_same_raw_same_result(data_dir: Path) -> None:
@@ -151,7 +153,7 @@ def test_bad_league_files_do_not_stop_the_build(data_dir: Path) -> None:
     (folder / "roto.json.gz").write_bytes(b"no es gzip")
     (data_dir / "raw" / "league_apex" / "la1" / "roto.json.gz").write_bytes(b"")
 
-    assert _build(data_dir).matches_kept == 12
+    assert _build(data_dir).matches_kept == 2
 
 
 @pytest.mark.parametrize("kind", [RawKind.LEAGUE_ENTRIES, RawKind.LEAGUE_APEX])
@@ -159,6 +161,7 @@ def test_one_bad_league_entry_keeps_the_rest_of_its_page(data_dir: Path, kind: R
     sql = "SELECT count(tier) FROM clean.participants"
     _build(data_dir)
     before = _query(data_dir, sql)
+    assert before[0][0] > 0
     for path in (data_dir / "raw" / kind.value).rglob("*.json.gz"):
         record = load_raw(path.read_bytes(), RawRecord[JsonValue])
         page: Any = record.payload
@@ -247,7 +250,7 @@ def test_match_rules(
 
     report = _build(data_dir)
 
-    assert report.matches_kept == 11
+    assert report.matches_kept == 1
     assert (report.discarded if kind == "discarded" else report.invalid) == {rule: 1}
     assert _rejected(data_dir)[["match_id", "kind", "rule"]].values.tolist() == [
         [first_match, kind, rule]
@@ -331,7 +334,7 @@ def test_too_many_invalid_blocks_the_build(data_dir: Path, first_match: str, edi
     build_clean(data_dir)
     edit(RawKind.MATCH, first_match, _negative_kills)
 
-    with pytest.raises(BuildError, match="1 de 12"):
+    with pytest.raises(BuildError, match="1 de 2"):
         build_clean(data_dir)
 
     assert not (data_dir / "clean" / "_build.json").exists()
@@ -340,23 +343,23 @@ def test_too_many_invalid_blocks_the_build(data_dir: Path, first_match: str, edi
         connect(data_dir)
 
 
-def test_missing_static_fails(data_dir: Path) -> None:
-    (data_dir / "static" / "ddragon" / "1624" / "item.json").unlink()
+def test_missing_static_fails(full_data_dir: Path) -> None:
+    (full_data_dir / "static" / "ddragon" / "1624" / "item.json").unlink()
 
     with pytest.raises(BuildError, match=r"item\.json"):
-        build_clean(data_dir)
+        build_clean(full_data_dir)
 
 
-def test_unknown_attack_damage_growth_is_null(data_dir: Path) -> None:
-    path = data_dir / "static" / "ddragon" / "1624" / "champion.json"
+def test_unknown_attack_damage_growth_is_null(full_data_dir: Path) -> None:
+    path = full_data_dir / "static" / "ddragon" / "1624" / "champion.json"
     content = json.loads(path.read_text(encoding="utf-8"))
     for champion in content["data"].values():
         champion["stats"]["attackdamageperlevel"] = 0
     path.write_text(json.dumps(content), encoding="utf-8")
-    _build(data_dir)
+    _build(full_data_dir)
 
     assert _query(
-        data_dir,
+        full_data_dir,
         "SELECT patch_id, count(attack_damage_per_level) FROM clean.champions "
         "GROUP BY ALL ORDER BY ALL",
     ) == [(1622, 25), (1623, 25), (1624, 0)]
