@@ -46,6 +46,8 @@ Orden: #16 y #17, en cualquier orden. No comparten archivos.
 
 ## Hallazgos nuevos
 
+**Estado (2026-12-20):** todos resueltos. Comprobado en la [revisión de W2-03 y W2-05](W2-03-W2-05-revision.md).
+
 | ID | Severidad | Hallazgo | Dueño | Arreglo |
 |---|---|---|---|---|
 | H-13 | Baja | El CI no fija la versión de `uv`: `setup-uv` instala la última | gerente | `required-version` en `[tool.uv]` del `pyproject.toml` raíz |

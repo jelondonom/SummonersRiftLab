@@ -34,9 +34,9 @@ repos:
         language: pygrep
         entry: '(?i)puuid\W{1,6}[\w-]{78}\b'
         types: [text]
-      # .env, datos crudos y bases locales. .env.example sí se permite
+      # .env, datos crudos, sal, temporales y bases locales. .env.example sí se permite
       - id: archivos-prohibidos
         name: .env, datos crudos o bases locales
         language: fail
         entry: Este archivo no va al repo (secretos o datos de jugadores)
-        files: '(^|/)\.env(\.(?!example$)[^/]+)?$|\.(json\.gz|sqlite3?|db|parquet|duckdb)$|^data/(?!\.gitkeep$)'
+        files: '(^|/)\.env(\.(?!example$)[^/]+)?$|(^|/)player_salt$|\.(json\.gz|sqlite3?(-\w+)?|db|parquet|duckdb|tmp)$|^data/(?!\.gitkeep$)'
