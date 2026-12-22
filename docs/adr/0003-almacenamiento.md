@@ -1,8 +1,8 @@
 # ADR 0003 — Almacenamiento: Parquet, DuckDB y etapas
 
-- Estado: aceptado (PR #7), enmendado el 2026-12-19
+- Estado: aceptado (PR #7), enmendado el 2026-12-19 y el 2026-12-20
 - Fecha: 2026-12-19
-- Tarea: W2-01, enmienda W1-01b (cambios al final, en "Enmiendas")
+- Tarea: W2-01, enmiendas W1-01b y W1-01c (cambios al final, en "Enmiendas")
 - Depende de: ADR 0002 (formato crudo, `Patch`, privacidad)
 - Afecta a: `data` (limpieza), `ml` (EDA y features), `ingestion` (Data Dragon)
 
@@ -52,7 +52,8 @@ existan los datos. Cinco hechos condicionan el diseño:
     items/patch_id=1624/data.parquet
   rejected/clean.parquet
   features/<tabla>/platform=la1/patch_id=1624/data.parquet
-  private/player_salt                                    # no se copia ni se comparte
+  private/player_salt                                    # srl_data; no se copia ni se comparte
+  private/forgotten.json                                 # srl_ingestion; personas excluidas (sección 5)
   reports/01_eda.xlsx                                    # para personas; ningún código lo lee
   published/patch_id=1624/                               # ADR 0004
 ```
@@ -60,12 +61,15 @@ existan los datos. Cinco hechos condicionan el diseño:
 | Etapa | Escribe | Lee | Contenido |
 |---|---|---|---|
 | `raw/`, `static/` | `srl_ingestion` | `srl_data` | Lo que envió Riot |
-| `clean/`, `rejected/`, `private/` | `srl_data` | `srl_features`, `srl_ml`, notebooks | Tipado, filtrado, con elo y sin PUUID |
+| `clean/`, `rejected/` | `srl_data` | `srl_features`, `srl_ml`, notebooks | Tipado, filtrado, con elo y sin PUUID |
+| `private/player_salt` | `srl_data` | `srl_data` | Sal del seudónimo |
+| `private/forgotten.json` | `srl_ingestion` | `srl_ingestion` | Personas excluidas (sección 5) |
 | `features/` | `srl_features` | `srl_ml`, notebooks | Variables para modelos |
 | `reports/` | notebooks de `ml` | personas | Tablas en `.xlsx` |
 | `published/` | `srl_ml` | cargador de `srl_api` | Resultados agregados (ADR 0004) |
 
-- Cada etapa solo lee de la anterior. Nadie escribe en la carpeta de otro.
+- Cada etapa solo lee de la anterior. Nadie escribe en la carpeta de otro. Única excepción: `forget`
+  **borra** carpetas derivadas (sección 5).
 - Un archivo por partición, llamado `data.parquet`, con compresión ZSTD.
 - `platform` y `patch_id` salen de la ruta. **No** se repiten dentro del archivo.
 - Todo cuelga de `data/`, que ya está ignorada por Git.
@@ -259,7 +263,90 @@ Reglas:
   el ADR 0002 fija para el PUUID.
 - La sal no va a Git, ni a logs, ni a otra máquina. Si se pierde, se reconstruye `clean/` y cambian todas
   las claves. No se pierde nada más.
-- Para borrar a alguien: se borran sus partidas de `raw/` y se reconstruye.
+- Para borrar a alguien se usa la orden `forget`. Borrar sus partidas de `raw/` a mano **no basta**: el
+  crawler las vuelve a descargar (H-19).
+
+#### Borrado de una persona: `forget`
+
+Una orden de `srl_ingestion`. La ejecuta **el usuario**, en el clon que tiene la key:
+
+```bash
+python -m srl_ingestion forget
+```
+
+1. **Pide el Riot ID por teclado**, no como argumento: un argumento queda en el historial de la consola.
+   Obtiene el PUUID con account-v1, una sola llamada. Ninguno de los dos se escribe en logs ni en disco.
+2. Si Riot no encuentra la cuenta, avisa y no borra nada.
+3. Borra y muestra solo conteos. Después se ejecuta `build_clean` y se recalculan las features.
+
+```python
+# srl_ingestion/forget.py
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True, slots=True)
+class ForgetReport:
+    """Solo conteos. No se pega en un PR: revela que alguien pidió el borrado."""
+
+    matches: int  # partidas borradas enteras
+    league_entries: int  # entradas quitadas de las fotos de league
+    unreadable: int  # archivos dañados, borrados por no poder comprobarse
+
+
+def forget(data_dir: Path, puuid: str) -> ForgetReport:
+    """Borra a una persona y la excluye para siempre. No usa la red. Repetible."""
+    ...
+```
+
+**Qué hace, en este orden:**
+
+| Paso | Dónde | Acción |
+|---|---|---|
+| 1 | `private/forgotten.json` | Añade el HMAC del PUUID. Va primero: si se corta, la persona ya está excluida |
+| 2 | `clean/`, `rejected/`, `features/` | Borra las carpetas enteras, empezando por `clean/_build.json` |
+| 3 | `state/ingestion.sqlite` | Borra sus filas de `player_scan`, con `PRAGMA secure_delete=ON`. Sin él, SQLite puede dejar el texto en el archivo |
+| 4 | `raw/` y `quarantine/` | Borra `match` y `timeline` de sus partidas, y quita su entrada de cada foto de league conservando `fetched_at` |
+
+- Busca el PUUID en **todo el texto** del documento, no solo en los campos conocidos. Un documento de
+  league roto que lo contenga se borra entero.
+- Borra los `.tmp` y los archivos que no se pueden descomprimir: no hay forma de saber a quién contienen.
+- Abre el SQLite en modo exclusivo, así que no corre a la vez que el crawler. Hay que cerrar los notebooks:
+  si Windows no deja borrar un archivo, la orden falla y dice cuál es.
+- Si se corta, se repite con la misma persona. El resultado es el mismo.
+
+**Cómo se evita que vuelva.** `forgotten.json` guarda una sal propia y la lista de HMAC-SHA256 completos:
+
+```json
+{"salt": "<64 hex>", "players": ["<64 hex>"]}
+```
+
+- Todo lo que escribe en `raw/` o `quarantine/` (`crawl` y `revalidate`) pasa antes por esta lista:
+  - **Fotos de league**: se quita la entrada de la persona. Por eso tampoco se buscan sus partidas.
+  - **`match` y `timeline`**: si aparece en la partida, no se guarda nada y el ID sale de la cola.
+- Es necesario mirar **el contenido**. La persona sigue jugando, y sus partidas nuevas llegan también a
+  través de los otros nueve jugadores.
+- **No se marcan sus partidas como `skipped`**, como proponía H-19. Esa lista delataría a la persona: basta
+  con buscar quién se repite en todas. El coste es repetir alguna petición si otro jugador trae el mismo ID.
+- La sal es distinta de `player_salt`, que se puede perder sin consecuencias. Esta **no**: sin ella se
+  pierde la exclusión.
+- Si el archivo existe y está dañado, `crawl` y `revalidate` **no arrancan**. Nunca se trata como una lista vacía.
+- Guardar el HMAC es imprescindible para cumplir la petición. No sirve para saber quién es, salvo que ya se
+  tenga su PUUID.
+
+**Qué no se borra, y por qué:**
+
+| Dónde | Motivo |
+|---|---|
+| `published/`, PostgreSQL, `reports/` | Solo agregados, sin filas de jugadores. La siguiente publicación ya no cuenta a la persona |
+| Modelos en MLflow | No guardan filas. El siguiente entrenamiento ya no la incluye |
+
+**Límites que el usuario debe conocer:**
+
+- **Copias.** La orden solo ve su carpeta de datos. Las copias de `clean/` que usan los agentes se borran a
+  mano. Al restaurar un backup de `raw/` hay que repetir `forget`.
+- **Cambio de titular de key.** Los PUUID cambian y la lista deja de servir. La carpeta nueva empieza sin
+  exclusiones: hay que repetir `forget` por cada persona, **antes** de descargar.
 
 ### 6. Data Dragon
 
@@ -470,6 +557,13 @@ Qué features calcular (`ml`), publicación a PostgreSQL y contrato de la API (A
 |---|---|---|
 | 1 | Carpeta `reports/` y sus reglas; `published/` aparece en el árbol | gerente; `notebooks/01_eda.ipynb` ya la usa |
 | 3 | Runas en `participants`: `perk_ids`, estilos y fragmentos | gerente, a petición de `data` y `ml` |
+
+**2026-12-20 (W1-01c).**
+
+| Sección | Cambio | Origen |
+|---|---|---|
+| 5 | Orden `forget` y lista de personas excluidas | H-19, decisión del usuario de borrar a petición |
+| 1 | `private/forgotten.json`; `forget` puede borrar carpetas derivadas | la misma |
 
 ## Fuentes
 

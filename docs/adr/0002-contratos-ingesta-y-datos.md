@@ -2,7 +2,7 @@
 
 - Estado: aceptado (PR #4), enmendado el 2026-12-19 y el 2026-12-20
 - Fecha: 2026-12-18
-- Tarea: W1-01, enmienda W1-01b (cambios al final, en "Enmiendas")
+- Tarea: W1-01, enmiendas W1-01b y W1-01c (cambios al final, en "Enmiendas")
 - Afecta a: `data` (W1-02), `ingestion` (W1-03 y crawler), `ml` (spike de stacks)
 
 ## Contexto
@@ -156,7 +156,8 @@ class ApexLeague(RiotModel):
     entries: list[ApexLeagueItem]
 ```
 
-No se modelan `leaguePoints`, `wins` ni `losses`: el elo es solo una etiqueta para segmentar curvas.
+No se modelan **ni se guardan** `leaguePoints`, `wins` ni `losses`: el elo es solo una etiqueta para
+segmentar curvas.
 Así el contrato no da pie a un ranking alternativo.
 
 El esquema de la comunidad [6] marca `tier`, `rank` y `queue` como opcionales. Aquí son obligatorios:
@@ -369,6 +370,10 @@ REDACTED_KEYS: frozenset[str] = frozenset(
         "wasPremadeWithIGNBGameEndCauser",
         "wasPremadeWithSevereTransgressor",
         "wasSevereTransgressor",
+        # Resultados de liga: sin ellos no hay base para un ranking propio
+        "leaguePoints",
+        "wins",
+        "losses",
     }
 )
 
@@ -601,7 +606,8 @@ Qué devuelve cada método y con qué se valida:
 | `get_timeline` | `/lol/match/v5/matches/{matchId}/timeline` | regional | JSON | `Timeline` |
 | `get_account_by_riot_id` | `/riot/account/v1/accounts/by-riot-id/{gameName}/{tagLine}` | regional | JSON | `Account` |
 
-`get_account_by_riot_id` existe, pero **el crawler de F1 no lo usa**. Queda para perfiles con opt-in.
+`get_account_by_riot_id` existe, pero **el crawler de F1 no lo usa**. Queda para la orden `forget` (ADR
+0003 §5) y para perfiles con opt-in.
 
 ```python
 # srl_riot_client/errors.py
@@ -751,6 +757,7 @@ no se descarga**. `state/ingestion.sqlite` solo evita repetir búsquedas:
 - Se descartan los IDs sin prefijo `LA1_` o `LA2_` (p. ej. jugadores que cambiaron de servidor).
 - Antes de escribir se valida contra `srl_schemas`, siempre con `RawRecord[Modelo]`. Si falla, va a
   `quarantine/`, también redactado.
+- Nada que contenga a una persona excluida llega a disco (ADR 0003 §5).
 - En league-v4 el crawler solo usa los PUUID de las entradas válidas. A `quarantine/` va únicamente un
   documento roto como tal:
 
@@ -862,6 +869,7 @@ las lanza **el usuario**:
 | PUUID (ya cifrado por Riot para nuestra key) | Sí | Solo `raw/`, `quarantine/` y `state/`, en local |
 | `gameName`, `tagLine`, `summonerId`, nivel, icono | **No** | Se redactan antes de escribir |
 | Señales de conducta de un jugador | **No** | Se redactan antes de escribir |
+| Puntos de liga, victorias y derrotas | **No** | Se redactan antes de escribir |
 | Respuesta de account-v1 | **No** en F1 | Solo en memoria |
 
 Cómo se cumple "historial individual solo con opt-in":
@@ -886,6 +894,19 @@ Cómo se trabaja con los datos crudos en una sesión de agente:
 - Lo que una sesión imprime sale del PC hacia el proveedor del modelo. `data` y `ml` leen `raw/` **solo
   con código** y muestran conteos, esquemas o agregados. Nunca un registro.
 - Cuando exista `clean/` (ADR 0003), `ml` usa solo esa capa.
+
+**Cuándo se borra el crudo** (decisión del usuario). Mientras tanto se conserva, porque hace falta para
+reconstruir `clean/`.
+
+| Cuándo | Qué se borra |
+|---|---|
+| Al cerrar el proyecto | `raw/`, `quarantine/` y `state/` |
+| Al cambiar de titular de key | Lo mismo, en la carpeta del titular anterior. Sus PUUID ya no sirven (punto 3 del contexto) |
+| A petición de una persona | Solo lo suyo, con la orden `forget` (ADR 0003 §5) |
+
+- `clean/`, `rejected/`, `features/` y `private/` se borran con el crudo del que salieron: son datos seudónimos.
+- `published/` y PostgreSQL pueden quedarse: solo tienen agregados.
+- También cuentan las copias: otra carpeta, otro disco o un backup.
 
 ### 8. Protocolo del spike de stacks
 
@@ -967,8 +988,6 @@ Nada de esto bloquea el trabajo con datos sintéticos. Lo marcado con (*) va **a
 |---|---|
 | Canal y protección de la key (*) | Opción A de la sección 9, con clon aparte y regla `deny` |
 | Personal key (*) | Pedirla: la de desarrollo caduca cada 24 h |
-| Quitar `leaguePoints`, `wins` y `losses` del crudo (*) | Sí, añadiéndolos a `REDACTED_KEYS`. Ningún modelo los usa, y sin ellos no hay base para un ranking |
-| Cuándo se borra el crudo | Al cerrar el proyecto, al cambiar de titular de key o si una persona lo pide. Mientras tanto hace falta para reconstruir `clean/` |
 
 ## Cumplimiento de la política de Riot
 
@@ -977,7 +996,7 @@ Revisada contra `docs/context/riot-policy.md` y la política publicada [5].
 | Regla | Cómo la cumple este diseño |
 |---|---|
 | Solo post-partida | Solo match-v5, league-v4 y account-v1. El cliente no incluye spectator-v5 |
-| Sin MMR/ELO ni ranking alternativo | No se modelan puntos de liga, victorias ni derrotas. El tier oficial solo segmenta |
+| Sin MMR/ELO ni ranking alternativo | No se guardan ni se modelan puntos de liga, victorias ni derrotas. El tier oficial solo segmenta |
 | No dictar decisiones | Esta capa entrega datos; no recomienda nada |
 | Historial individual con opt-in | Sección 7 |
 | No identificar jugadores ocultos | No se guardan nombres ni se cruzan identidades |
@@ -1041,6 +1060,14 @@ inválidas de league.
 | 2, 3, 6 | La página de league va completa a `raw/` y se valida por entrada, también en apex | decisión (`ingestion`) |
 | 6 | `quarantine/` solo recibe documentos de league rotos; `revalidate` ya no une entradas | la misma |
 | 6 | El corte de 20 fallos se cuenta por tipo de documento | código de W2-05 |
+
+**2026-12-20 (W1-01c).** Origen: `docs/coordination/decisions.md` y H-19.
+
+| Sección | Cambio | Origen |
+|---|---|---|
+| 2, 3, 7 | `leaguePoints`, `wins` y `losses` en `REDACTED_KEYS` | decisión del usuario |
+| 7, 10 | Cuándo se borra el crudo; las dos decisiones salen de "Pendiente del usuario" | decisión del usuario |
+| 4, 6 | El crawler respeta la lista de personas excluidas | H-19 (ADR 0003 §5) |
 
 ## Fuentes
 
