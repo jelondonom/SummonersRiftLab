@@ -2,6 +2,7 @@
   "name": "srl-web",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -9,7 +10,8 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "gen:api": "openapi-typescript ../../services/api/openapi.json -o src/lib/api/schema.d.ts"
   },
   "dependencies": {
     "next": "16.5.3",
@@ -29,6 +31,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "jsdom": "^31.3.0",
+    "openapi-typescript": "^7.13.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"

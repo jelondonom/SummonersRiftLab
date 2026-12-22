@@ -1,18 +1,45 @@
 import Form from "next/form";
 import Link from "next/link";
-import { EXAMPLE_CHAMPIONS, ROLE_LABELS, ROLES } from "@/lib/example-data";
+import { ApiErrorPanel } from "@/components/api-error-panel";
+import { getCurrentRelease, listChampions } from "@/lib/api/client";
+import { formatNumber } from "@/lib/format";
+import { ROLE_LABELS, ROLES } from "@/lib/labels";
 
 export default async function ChampionListPage({ searchParams }: PageProps<"/">) {
   const { rol } = await searchParams;
   const selected = ROLES.find((role) => role === rol);
-  // Orden alfabético a propósito: la web no hace rankings.
-  const champions = EXAMPLE_CHAMPIONS.filter((c) => !selected || c.role === selected).sort(
-    (a, b) => a.name.localeCompare(b.name, "es"),
-  );
+  const title = <h1 className="mb-2 text-2xl font-semibold">Campeones</h1>;
+
+  const release = await getCurrentRelease();
+  if (!release.ok) {
+    return (
+      <>
+        {title}
+        <ApiErrorPanel failure={release} />
+      </>
+    );
+  }
+  const list = await listChampions(release.data);
+  if (!list.ok) {
+    return (
+      <>
+        {title}
+        <ApiErrorPanel failure={list} />
+      </>
+    );
+  }
+
+  // Orden por nombre a propósito: la web no hace rankings.
+  const champions = list.data.champions
+    .filter((c) => !selected || c.roles.includes(selected))
+    .sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }));
 
   return (
     <>
-      <h1 className="mb-6 text-2xl font-semibold">Campeones</h1>
+      {title}
+      <p className="mb-6 text-muted">
+        Parche {release.data.patch} · {formatNumber(release.data.games)} partidas
+      </p>
 
       <Form action="/" className="mb-6 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm">
@@ -37,17 +64,21 @@ export default async function ChampionListPage({ searchParams }: PageProps<"/">)
       </Form>
 
       {champions.length === 0 ? (
-        <p>No hay campeones para ese rol.</p>
+        <p>No hay campeones con muestra suficiente para ese rol.</p>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {champions.map((champion) => (
-            <li key={champion.id}>
+            <li key={champion.champion_id}>
+              {/* Sin prefetch: cada ficha gasta peticiones del límite de la API. */}
               <Link
-                href={`/campeones/${champion.id}`}
+                href={`/campeones/${champion.champion_id}`}
+                prefetch={false}
                 className="block rounded border border-line p-4 hover:border-series-1"
               >
                 <span className="block font-semibold">{champion.name}</span>
-                <span className="block text-sm text-muted">{ROLE_LABELS[champion.role]}</span>
+                <span className="block text-sm text-muted">
+                  {champion.roles.map((role) => ROLE_LABELS[role]).join(", ")}
+                </span>
               </Link>
             </li>
           ))}
