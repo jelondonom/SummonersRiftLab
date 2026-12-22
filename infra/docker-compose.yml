@@ -1,4 +1,4 @@
-# Servicios locales de desarrollo: Postgres 16 + MLflow + API.
+# Servicios locales de desarrollo: Postgres 16 + MLflow + API + web.
 # Uso: `just up` (desde la raíz). Puertos solo en 127.0.0.1 (ver docs/threat-model.md).
 # Las credenciales por defecto son SOLO para desarrollo local. Se sobrescriben con `infra/.env`.
 name: srl
@@ -130,9 +130,11 @@ services:
       SRL_API_ENV: ${SRL_API_ENV:-local}
       SRL_API_LOG_LEVEL: ${SRL_API_LOG_LEVEL:-INFO}
       # Peticiones por minuto e IP en /v1. 0 lo apaga.
-      SRL_API_RATE_LIMIT: ${SRL_API_RATE_LIMIT:-120}
+      # Alto en local: toda la web llama desde una sola IP. El de producción se decide antes del deploy.
+      SRL_API_RATE_LIMIT: ${SRL_API_RATE_LIMIT:-1200}
       # Debe incluir 127.0.0.1: es el host que usa el healthcheck.
-      SRL_API_ALLOWED_HOSTS: ${SRL_API_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      # `api` se añade siempre: es el nombre con el que llama la web.
+      SRL_API_ALLOWED_HOSTS: ${SRL_API_ALLOWED_HOSTS:-localhost,127.0.0.1},api
       # Sin valor: solo se pasa si está definida (vacía anularía el origen local por defecto).
       SRL_API_CORS_ORIGINS:
       # Usuario de solo lectura: la API nunca recibe las credenciales del escritor.
@@ -144,6 +146,23 @@ services:
     depends_on:
       db-roles:
         condition: service_completed_successfully
+
+  web:
+    # Imagen propia (infra/web/Dockerfile).
+    build:
+      context: ..
+      dockerfile: infra/web/Dockerfile
+    image: srl-web:dev
+    restart: unless-stopped
+    # La API solo se llama desde el servidor de Next, por la red interna del compose.
+    environment:
+      SRL_API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    # Healthcheck: el HEALTHCHECK del Dockerfile.
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   pgdata:

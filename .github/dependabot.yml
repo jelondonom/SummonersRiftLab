@@ -13,12 +13,16 @@ updates:
     directories:
       - "/infra/api"
       - "/infra/mlflow"
+      - "/infra/web"
     schedule:
       interval: "weekly"
     ignore:
       # El proyecto es Python 3.12: solo parches.
       - dependency-name: "python"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Node va a la par de @types/node y del CI: el salto mayor se hace a mano.
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
   # Imágenes del docker-compose.
   - package-ecosystem: "docker-compose"
     directory: "/infra"
@@ -31,6 +35,7 @@ updates:
       # Imagen propia (se construye aquí): no existe en ningún registro.
       - dependency-name: "srl-mlflow"
       - dependency-name: "srl-api"
+      - dependency-name: "srl-web"
   # Frontend (pnpm se declara como npm).
   - package-ecosystem: "npm"
     directory: "/apps/web"

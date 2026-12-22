@@ -1,0 +1,9 @@
+# Lista de permitidos: solo la web, sin dependencias, builds ni archivos de entorno.
+*
+!apps/web
+**/node_modules
+**/.next
+**/.env*
+**/coverage
+**/playwright-report
+**/test-results

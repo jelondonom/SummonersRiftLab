@@ -1,6 +1,6 @@
 # infra — servicios locales (Windows)
 
-Levanta Postgres 16, MLflow y la API con Docker. Todo escucha solo en `127.0.0.1`.
+Levanta Postgres 16, MLflow, la API y la web con Docker. Todo escucha solo en `127.0.0.1`.
 
 ## Requisitos
 1. **Docker Desktop** abierto (el daemon debe estar corriendo).
@@ -19,7 +19,7 @@ Cierra y vuelve a abrir PowerShell para que reconozca `uv` y `just`.
 # Opcional: sin infra/.env se usan los valores de desarrollo. No sobrescribe uno que ya tengas.
 if (-not (Test-Path infra/.env)) { Copy-Item infra/.env.example infra/.env }
 just up                       # construye, levanta y espera a que estén healthy
-just up postgres mlflow       # sin la API (para correrla con `just api`)
+just up postgres mlflow       # sin API ni web (para desarrollarlas fuera de Docker)
 just load 1624                # carga una publicación en la base
 just ps                       # estado y salud
 just logs                     # logs de todo; o: just logs mlflow
@@ -34,6 +34,7 @@ just reset                    # PELIGRO: detiene y BORRA los volúmenes (Postgre
 | Postgres (lector, API) | `postgresql://srl_api:srl_api@127.0.0.1:5433/srl` | `srl_api` / `srl_api` |
 | MLflow | http://127.0.0.1:5000 | sin login |
 | API | http://127.0.0.1:8000/health (docs en `/docs`) | sin login |
+| Web | http://127.0.0.1:3000 | sin login |
 
 Los puertos y credenciales se cambian en `infra/.env` (`POSTGRES_*`, `DB_READER_*`, `MLFLOW_PORT`).
 El compose no lee el `.env` de la raíz, que es el de la aplicación (ahí va la Riot API key).
@@ -55,6 +56,16 @@ Si algo falla: `just logs migrate` o `just logs db-roles`.
 
 El contenedor y `just api` usan el puerto 8000: no los corras a la vez.
 El contenedor no recarga al editar código; para desarrollar la API usa `just api`.
+
+## Web
+El compose construye `infra/web/Dockerfile` y la publica en `127.0.0.1:3000` (`WEB_PORT`).
+
+- El navegador no llama a la API: lo hace el servidor de Next, por la red interna (`http://api:8000`).
+- Sin datos cargados muestra un aviso de error. Carga una publicación (abajo) y recarga la página.
+- Toda la web comparte una IP ante el límite de la API: en local va en 1200 por minuto.
+  **Antes del deploy hay que decidir el de producción.**
+- La caché de Next vive en el contenedor: se vacía al recrearlo (`just up`).
+- El contenedor y `pnpm dev` usan el puerto 3000: no los corras a la vez.
 
 ## Cargar datos
 `just load 1624` lee `<SRL_DATA_DIR>/published/patch_id=1624/` y reemplaza ese parche en la base.
