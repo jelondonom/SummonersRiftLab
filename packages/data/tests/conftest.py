@@ -11,21 +11,41 @@ from srl_data.testing import make_raw
 from srl_schemas.platform import Platform
 from srl_schemas.raw import RawKind, RawRecord, dump_raw, load_raw, raw_path
 
-MATCHES = 12
+# Una de LAN y una de LAS: basta para las reglas y cada reconstrucción valida solo dos particiones.
+MATCHES = 2
+# Para lo que necesita los tres parches.
+FULL_MATCHES = 12
+
+
+def _template(factory: pytest.TempPathFactory, matches: int) -> Path:
+    folder = factory.mktemp(f"raw_{matches}")
+    make_raw(folder, matches=matches, seed=5)
+    return folder
 
 
 @pytest.fixture(scope="session")
 def raw_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    folder = tmp_path_factory.mktemp("raw_template")
-    make_raw(folder, matches=MATCHES, seed=5)
-    return folder
+    return _template(tmp_path_factory, MATCHES)
+
+
+@pytest.fixture(scope="session")
+def full_raw_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return _template(tmp_path_factory, FULL_MATCHES)
 
 
 @pytest.fixture
 def data_dir(raw_template: Path, tmp_path: Path) -> Path:
-    """Copia propia de `raw/` y `static/`."""
+    """Copia propia de `raw/` y `static/`, con dos partidas."""
     folder = tmp_path / "data"
     shutil.copytree(raw_template, folder)
+    return folder
+
+
+@pytest.fixture
+def full_data_dir(full_raw_template: Path, tmp_path: Path) -> Path:
+    """Como `data_dir`, con las dos plataformas en los tres parches."""
+    folder = tmp_path / "full_data"
+    shutil.copytree(full_raw_template, folder)
     return folder
 
 
