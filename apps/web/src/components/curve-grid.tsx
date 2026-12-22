@@ -1,37 +1,50 @@
-// Una gráfica por métrica (nunca dos ejes Y), con leyenda si hay dos series.
-import { CurveChart } from "@/components/curve-chart";
+// Una gráfica por métrica (nunca dos ejes Y), con leyenda común.
+import { ApiErrorPanel } from "@/components/api-error-panel";
+import { CurveChart, type Series } from "@/components/curve-chart";
 import { CurveTable } from "@/components/curve-table";
-import { type ExampleChampion, METRICS } from "@/lib/example-data";
+import type { ApiFailure } from "@/lib/api/client";
+import type { Metric } from "@/lib/api/types";
+import { METRICS } from "@/lib/labels";
+import type { TableData } from "@/lib/tables";
 
-export function CurveGrid({ champions }: { champions: ExampleChampion[] }) {
+export type MetricData = { series: Series[]; table: TableData } | { failure: ApiFailure };
+
+export function CurveGrid({ data }: { data: Record<Metric, MetricData> }) {
+  // Las series son las mismas en las cuatro métricas: la leyenda sale de la primera disponible.
+  const legend = Object.values(data).find((item) => "series" in item)?.series ?? [];
+
   return (
     <>
-      {champions.length > 1 && (
-        <ul aria-label="Leyenda" className="mb-4 flex flex-wrap gap-4 text-sm">
-          {champions.map((champion, index) => (
-            <li key={champion.id} className="flex items-center gap-2">
-              <span
-                aria-hidden="true"
-                className={`inline-block w-6 border-t-2 ${index === 0 ? "border-series-1" : "border-dashed border-series-2"}`}
-              />
-              {index === 0 ? "A" : "B"}: {champion.name}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul aria-label="Leyenda" className="mb-4 flex flex-wrap gap-4 text-sm">
+        {legend.map((s) => (
+          <li key={s.name} className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="inline-block w-6 border-t-2"
+              style={{ borderColor: s.color, borderStyle: s.dash ? "dashed" : "solid" }}
+            />
+            {s.mark ? `${s.mark}: ` : ""}
+            {s.name}
+            {s.band ? " (línea: mediana; banda: p25–p75)" : ""}
+          </li>
+        ))}
+      </ul>
       <div className="grid gap-8 md:grid-cols-2">
-        {METRICS.map((metric) => {
-          const series = champions.map((champion) => ({
-            name: champion.name,
-            values: champion.curves[metric.id],
-          }));
+        {METRICS.map(({ id, label, unit }) => {
+          const item = data[id];
           return (
-            <section key={metric.id} aria-labelledby={`metric-${metric.id}`}>
-              <h2 id={`metric-${metric.id}`} className="mb-2 font-semibold">
-                {metric.label}
+            <section key={id} aria-labelledby={`metric-${id}`} className="min-w-0">
+              <h2 id={`metric-${id}`} className="mb-2 font-semibold">
+                {label}
               </h2>
-              <CurveChart label={metric.label} unit={metric.unit} series={series} />
-              <CurveTable label={metric.label} series={series} />
+              {"failure" in item ? (
+                <ApiErrorPanel failure={item.failure} />
+              ) : (
+                <>
+                  <CurveChart label={label} unit={unit} series={item.series} />
+                  <CurveTable label={label} table={item.table} />
+                </>
+              )}
             </section>
           );
         })}
