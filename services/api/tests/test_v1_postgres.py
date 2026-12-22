@@ -87,15 +87,18 @@ def test_cache_headers_and_304(client: TestClient, database_url: str, publish: P
     etag = latest.headers["ETag"]
     assert etag == explicit.headers["ETag"] == 'W/"0.1.0-1624-20261219t1030"'
 
+    meta_etag = client.get("/v1/meta").headers["ETag"]
+    assert meta_etag != etag  # meta depende de todas las cargas, no de una publicación
     for path in ("/v1/meta", "/v1/champions", "/v1/champions/1", CURVE, SPIKES):
-        cached = client.get(path, headers={"If-None-Match": f'"otro", {etag}'})
+        own = meta_etag if path == "/v1/meta" else etag
+        cached = client.get(path, headers={"If-None-Match": f'"otro", {own}'})
         assert (cached.status_code, cached.content) == (304, b"")
-        assert cached.headers["ETag"] == etag
+        assert cached.headers["ETag"] == own
         assert client.get(path, headers={"If-None-Match": '"otro"'}).status_code == 200
 
         head = client.head(path)
         assert head.status_code == 200
-        assert head.headers["ETag"] == etag
+        assert head.headers["ETag"] == own
 
 
 def test_new_publication_replaces_the_patch(
@@ -146,3 +149,26 @@ def test_command_loads_with_the_writer_url(
     monkeypatch.setenv(loader.WRITER_VARIABLE, database_url)
     loader.main([str(publish())])
     assert "Cargado el parche 16.24" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("patch", "release_id"),
+    [
+        ("16.23", "1623-20261210t0900"),  # otro parche, generado antes que el vigente
+        ("16.24", "1624-20261210t0900"),  # volver a una publicación anterior del mismo
+        ("16.24", "1624-20261219t1030"),  # recargar la misma
+    ],
+)
+def test_meta_etag_changes_with_every_load(
+    client: TestClient, database_url: str, publish: Publish, patch: str, release_id: str
+) -> None:
+    loader.load_release(publish(), database_url)
+    before = client.get("/v1/meta").headers["ETag"]
+    assert client.get("/v1/meta").headers["ETag"] == before  # estable sin cargas
+
+    older = "2026-12-10T09:00:00Z"
+    loader.load_release(publish(patch, release_id, ("Lux",), older), database_url)
+
+    response = client.get("/v1/meta", headers={"If-None-Match": before})
+    assert response.status_code == 200
+    assert response.headers["ETag"] != before

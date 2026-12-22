@@ -1,8 +1,10 @@
 """Endpoints `/v1` (ADR 0004): solo lectura de agregados publicados, con caché por parche."""
 
-from collections.abc import Callable, Iterator
+import hashlib
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
@@ -74,16 +76,22 @@ def _read(
 
 
 def _not_modified(
-    request: Request, response: Response, release_id: str, cache_control: str
+    request: Request, response: Response, data_version: str, cache_control: str
 ) -> Response | None:
-    """Pone ETag y Cache-Control. Devuelve el 304 si el cliente ya tiene esta publicación."""
-    etag = f'W/"{__version__}-{release_id}"'
+    """Pone ETag y Cache-Control. Devuelve el 304 si el cliente ya tiene esta versión."""
+    etag = f'W/"{__version__}-{data_version}"'
     headers = {"ETag": etag, "Cache-Control": cache_control}
     sent = request.headers.get("if-none-match", "")
     if etag.removeprefix("W/") in (tag.strip().removeprefix("W/") for tag in sent.split(",")):
         return Response(status_code=304, headers=headers)
     response.headers.update(headers)
     return None
+
+
+def _loads_digest(loads: Sequence[tuple[int, datetime]]) -> str:
+    """Cambia con cualquier carga, también al volver a una publicación anterior."""
+    text = ",".join(f"{patch_id}:{loaded_at.timestamp()}" for patch_id, loaded_at in loads)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
 @dataclass(frozen=True)
@@ -129,8 +137,8 @@ def get_meta(request: Request, response: Response, engine: Database) -> Meta | R
         rows = queries.releases(connection)
     if not rows:
         raise ContractError(503, ErrorCode.NOT_READY)
-    newest = max(rows, key=lambda row: row.generated_at)
-    if cached := _not_modified(request, response, newest.release_id, CACHE_LATEST):
+    digest = _loads_digest([(row.patch_id, row.loaded_at) for row in rows])
+    if cached := _not_modified(request, response, digest, CACHE_LATEST):
         return cached
     releases = [
         Release(
