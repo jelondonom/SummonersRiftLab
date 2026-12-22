@@ -99,6 +99,7 @@ Contexto: [threat model](../threat-model.md) · [hallazgos W1-06](W1-06-hallazgo
 - [ ] 🔴 Ninguna función recibe `player_key` para devolver las partidas de una persona.
 - [ ] 401 y 403 detienen el proceso.
 - [ ] Un documento raro se aparta; no frena a los demás.
+- [ ] 🔴 `forget`: pasa la prueba de aceptación de [H-19](H-19-forget-revision.md).
 
 ## Severidades
 
