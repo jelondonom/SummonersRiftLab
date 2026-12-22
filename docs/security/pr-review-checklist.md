@@ -16,7 +16,7 @@ Contexto: [threat model](../threat-model.md) · [hallazgos W1-06](W1-06-hallazgo
 - [ ] 🔴 Pedida como SOLICITUD y aprobada por el gerente.
 - [ ] 🔴 Nombre exacto comprobado en la web oficial del proyecto (evita paquetes impostores).
 - [ ] 🔴 Lockfile en el mismo PR, sin cambios que no se expliquen.
-- [ ] 🔴 Sin vulnerabilidades altas o críticas en la auditoría.
+- [ ] 🔴 Sin vulnerabilidades altas o críticas en la auditoría. Una excepción va sola, con motivo y fecha ([excepciones](excepciones-pip-audit.md)).
 - [ ] ¿Hace falta? ¿No lo resuelve la librería estándar o algo ya instalado?
 - [ ] Mantenida, con versiones recientes y licencia compatible (MIT, BSD, Apache-2.0, ISC).
 - [ ] La versión no salió hace unas horas. Espera unos días si no corrige un fallo de seguridad.
@@ -89,6 +89,7 @@ Contexto: [threat model](../threat-model.md) · [hallazgos W1-06](W1-06-hallazgo
 - [ ] 🔴 Sin datos, modelos ni `mlruns/` en el repo.
 - [ ] 🔴 Sin métricas por jugador que funcionen como MMR o ranking.
 - [ ] Solo se cargan modelos propios (pickle ejecuta código).
+- [ ] 🔴 Ningún modelo LightGBM ajeno ni imágenes de terceros con Pillow o `ImageMath` ([excepciones](excepciones-pip-audit.md)).
 
 ## 10. Crawler y limpieza (`ingestion`, `data`)
 - [ ] 🔴 Todo pasa por `redact()` antes de tocar disco, también en `quarantine/`.
