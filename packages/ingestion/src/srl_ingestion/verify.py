@@ -32,13 +32,18 @@ _FIELD_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 
 @dataclass(frozen=True, slots=True)
 class IngestReport:
-    """Solo conteos: se puede pegar en un PR, no lleva PUUID ni IDs de partida."""
+    """Conteos, sin PUUID ni IDs de partida.
+
+    `unmodeled_keys` son nombres que envía Riot: una persona los lee antes de pegar el
+    informe en un sitio público (H-18).
+    """
 
     complete_matches: int  # con match y timeline legibles
     distinct_match_ids: int  # valores distintos de metadata.matchId entre las completas
     id_mismatches: int  # nombre, carpeta, sobre, matchId y platformId no coinciden entre sí
     incomplete_matches: int  # falta match o timeline
-    unreadable_files: int  # gzip corrupto o que no cumple el modelo
+    unreadable_files: int  # gzip corrupto o documento que no cumple el modelo
+    invalid_league_entries: int  # entradas de league que no validan, en páginas legibles
     quarantined_files: int
     remakes: int  # incluidos en complete_matches
     by_segment: Mapping[str, int]  # "LA1|420|16.24" -> partidas
@@ -99,12 +104,13 @@ def _walk(
             _walk(value, child, f"{path}.", seen, unknown)
 
 
-def _segment(match: Match) -> str:
+def _segment(match: Match, platform: Platform) -> str:
+    """La plataforma sale de la carpeta: `platformId` es texto libre de Riot."""
     try:
         patch = str(Patch.from_game_version(match.info.game_version))
     except ValueError:
         patch = "?"
-    return f"{match.info.platform_id}|{match.info.queue_id}|{patch}"
+    return f"{platform.value.upper()}|{match.info.queue_id}|{patch}"
 
 
 def _is_consistent(
@@ -124,7 +130,7 @@ def _is_consistent(
 def verify_raw(data_dir: Path) -> IngestReport:
     """Recorre raw/ y cuenta quarantine/, en solo lectura. No usa la red ni el SQLite."""
     storage = Storage(data_dir)
-    unreadable = mismatches = 0
+    unreadable = mismatches = invalid_entries = 0
     seen: set[str] = set()
     unknown: set[str] = set()
     kinds_read: set[RawKind] = set()
@@ -140,11 +146,12 @@ def verify_raw(data_dir: Path) -> IngestReport:
             blob = path.read_bytes()
             record = load_raw(blob, RawRecord[JsonValue])
             check = validate(blob)
-            if record.kind is not kind or check.quarantine or check.failed:
+            if record.kind is not kind or check.quarantine:
                 raise ValueError("no cumple el modelo")
         except (OSError, ValueError):
             unreadable += 1
             continue
+        invalid_entries += check.invalid
         kinds_read.add(kind)
         model, prefix = _MODELS[kind], f"{kind.value}:"
         if kind is RawKind.LEAGUE_ENTRIES and isinstance(record.payload, list):
@@ -159,7 +166,7 @@ def verify_raw(data_dir: Path) -> IngestReport:
             match = load_raw(blob, RawRecord[Match]).payload
             matches[platform, key] = (
                 match.metadata.match_id,
-                _segment(match),
+                _segment(match, platform),
                 any(p.game_ended_in_early_surrender for p in match.info.participants),
             )
             doc = match
@@ -185,6 +192,7 @@ def verify_raw(data_dir: Path) -> IngestReport:
         id_mismatches=mismatches,
         incomplete_matches=len(present) - len(complete),
         unreadable_files=unreadable,
+        invalid_league_entries=invalid_entries,
         quarantined_files=sum(1 for _ in storage.files(QUARANTINE)),
         remakes=sum(remake for _, _, remake in complete),
         by_segment=dict(sorted(segments.items())),

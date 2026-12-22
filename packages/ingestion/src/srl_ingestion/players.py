@@ -21,7 +21,7 @@ from srl_riot_client import (
 from srl_schemas.platform import Platform
 from srl_schemas.raw import RawKind
 
-from srl_ingestion.storage import Storage
+from srl_ingestion.storage import Storage, UnwritableDocumentError
 from srl_ingestion.validation import Validation
 
 TIERS = (Tier.EMERALD, Tier.DIAMOND)
@@ -92,6 +92,11 @@ class Ladder:
         except (RiotNotFoundError, RiotRequestError, RiotUnavailableError) as error:
             log.warning("foto de league omitida (%s)", error)
             return None
-        result = self.storage.save(kind, platform, key, payload.data, payload.fetched_at)
+        try:
+            result = self.storage.save(kind, platform, key, payload.data, payload.fetched_at)
+        except UnwritableDocumentError:
+            log.warning("foto de league omitida (%s no se puede guardar)", kind)
+            # Sin jugadores, pero con su tamaño: la paginación sigue
+            return Validation(items=len(payload.data) if isinstance(payload.data, list) else 0)
         self.on_saved(kind, result)
         return None if result.quarantine else result

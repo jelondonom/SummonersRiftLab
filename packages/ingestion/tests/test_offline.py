@@ -45,6 +45,7 @@ def test_verify_clean_data(data_dir, docs) -> None:  # type: ignore[no-untyped-d
     assert (report.complete_matches, report.distinct_match_ids) == (2, 2)
     assert report.id_mismatches == report.unreadable_files == report.incomplete_matches == 0
     assert (report.quarantined_files, report.remakes) == (0, 0)
+    assert report.invalid_league_entries == 1
     assert report.by_segment == {"LA1|420|16.24": 1, "LA1|440|16.9": 1}
     assert report.fields_never_seen == ()
     assert "match:info.participants.*.challenges.kda" in report.unmodeled_keys
@@ -92,6 +93,27 @@ def test_verify_detects_missing_counters_and_hides_keys(data_dir, docs) -> None:
     assert report.fields_never_seen == ("match:info.participants.*.goldEarned",)
     assert "match:info.participants.*.mapa.*.dentro.*.nombre" in report.unmodeled_keys
     assert "canary" not in json.dumps(report.unmodeled_keys)
+
+
+def test_verify_counts_bad_league_entries_apart(data_dir, docs) -> None:  # type: ignore[no-untyped-def]
+    """R-01: una página sin ninguna entrada válida se lee bien; lo malo son sus entradas."""
+    _put(data_dir, RawKind.LEAGUE_ENTRIES, "mala", [{}, "basura"])
+    _put(data_dir, RawKind.LEAGUE_ENTRIES, "mixta", [docs.entry("puuid-1"), {}])
+    _put(data_dir, RawKind.LEAGUE_APEX, "apex", {"tier": "M", "queue": "Q", "entries": [{}]})
+    report = verify_raw(data_dir)
+    assert (report.unreadable_files, report.invalid_league_entries) == (0, 4)
+    # Un documento que no es una página sí es ilegible
+    _put(data_dir, RawKind.LEAGUE_ENTRIES, "rota", {"status": "raro"})
+    assert verify_raw(data_dir).unreadable_files == 1
+
+
+def test_verify_report_takes_the_platform_from_the_folder(data_dir, docs) -> None:  # type: ignore[no-untyped-def]
+    """H-18: `platformId` es texto libre de Riot y no llega al informe."""
+    _pair(data_dir, docs, "LA1_1", platformId="canary-name")
+    report = verify_raw(data_dir)
+    assert report.by_segment == {"LA1|420|16.24": 1}
+    assert report.id_mismatches == 1
+    assert "canary" not in json.dumps(dict(report.by_segment))
 
 
 # ---------- revalidate ----------

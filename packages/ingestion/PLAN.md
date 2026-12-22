@@ -58,6 +58,8 @@ Una ejecución recorre a cada jugador una vez. Para seguir, se vuelve a lanzar.
 - league-v4: la página entera va a `raw/` si es una lista; se valida **entrada por entrada** y
   `srl_data` debe hacer lo mismo. A `quarantine/` solo va un documento roto.
 - 20 documentos seguidos sin validar **del mismo tipo** detienen el crawler.
+- Un documento que no se puede guardar (texto mal formado) no se vuelve a pedir si es una partida;
+  una página de league se salta.
 - Los logs llevan conteos, método, estado y ruta del campo. Nunca PUUID, nombres ni IDs de partida.
 
 | Error de Riot | Acción |
@@ -69,8 +71,9 @@ Una ejecución recorre a cada jugador una vez. Para seguir, se vuelve a lanzar.
 
 ## Piloto
 
-- Revisar `unmodeled_keys` de `verify`: un campo personal nuevo se añade a `REDACTED_KEYS` y se borra
-  lo descargado (H-11).
+- **Leer `unmodeled_keys` antes de pegar el informe** (H-18): son nombres que envía Riot. Un campo
+  personal nuevo se añade a `REDACTED_KEYS` y se borra lo descargado (H-11).
+- `invalid_league_entries` alto: Riot cambió el formato de league.
 - `fields_never_seen` debe estar vacío.
 - No lanzar antes de que `REDACTED_KEYS` incluya `leaguePoints`, `wins` y `losses`.
 - Medir el peso en disco.

@@ -23,6 +23,10 @@ class StorageError(RuntimeError):
     """No se pudo escribir. El mensaje no lleva la ruta: incluiría el ID de la partida."""
 
 
+class UnwritableDocumentError(RuntimeError):
+    """Riot envió algo que no se puede guardar, p. ej. un carácter Unicode suelto (H-21)."""
+
+
 def write_atomic(path: Path, blob: bytes) -> None:
     """Archivo `.tmp` en la misma carpeta y `os.replace`: nunca queda a medias."""
     temporary = path.with_name(f"{path.name}.tmp")
@@ -85,8 +89,11 @@ class Storage:
         fetched_at: datetime,
     ) -> Validation:
         """Redacta, valida y escribe en `raw/`, o en `quarantine/` si no cumple el modelo."""
-        blob = build_blob(kind, platform, key, data, fetched_at)
-        result = validate(blob)
+        try:
+            blob = build_blob(kind, platform, key, data, fetched_at)
+            result = validate(blob)
+        except ValueError:  # `from None`: el error de origen cita el dato
+            raise UnwritableDocumentError("el documento no se puede guardar") from None
         stage = QUARANTINE if result.quarantine else RAW
         write_atomic(self.path(stage, kind, platform, key), blob)
         return result
