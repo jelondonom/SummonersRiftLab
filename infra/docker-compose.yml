@@ -96,6 +96,28 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # Tarea manual (`just load <patch_id>`): carga una publicación con el usuario escritor.
+  load:
+    profiles: ["tools"] # `up` no la ejecuta
+    image: srl-api:dev
+    pull_policy: never
+    restart: "no"
+    entrypoint: ["python", "-m", "srl_api.loader"]
+    environment:
+      SRL_API_ENV: local
+      DATABASE_WRITER_URL: postgresql+psycopg://${POSTGRES_USER:-srl}:${POSTGRES_PASSWORD:-srl}@postgres:5432/${POSTGRES_DB:-srl}
+    volumes:
+      # Solo published/ (agregados), en solo lectura: el contenedor no ve raw/ ni clean/.
+      - type: bind
+        source: ${SRL_DATA_DIR:-../data}/published # SRL_DATA_DIR: ruta absoluta
+        target: /published
+        read_only: true # si la carpeta no existe, Docker Desktop la crea vacía y el cargador la rechaza
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
   api:
     # Imagen propia (infra/api/Dockerfile). El contexto es la raíz del repo (workspace de uv).
     build:
@@ -107,6 +129,8 @@ services:
     environment:
       SRL_API_ENV: ${SRL_API_ENV:-local}
       SRL_API_LOG_LEVEL: ${SRL_API_LOG_LEVEL:-INFO}
+      # Peticiones por minuto e IP en /v1. 0 lo apaga.
+      SRL_API_RATE_LIMIT: ${SRL_API_RATE_LIMIT:-120}
       # Debe incluir 127.0.0.1: es el host que usa el healthcheck.
       SRL_API_ALLOWED_HOSTS: ${SRL_API_ALLOWED_HOSTS:-localhost,127.0.0.1}
       # Sin valor: solo se pasa si está definida (vacía anularía el origen local por defecto).

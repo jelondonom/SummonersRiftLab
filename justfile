@@ -42,6 +42,11 @@ up *services:
     {{compose}} up -d --build --wait --force-recreate {{services}}
     @{{compose}} ps
 
+# Carga <SRL_DATA_DIR>/published/patch_id=<patch_id> en la base. Ej.: just load 1624
+load patch_id:
+    {{compose}} build api
+    {{compose}} run --rm load /published/patch_id={{patch_id}}
+
 # Detiene los servicios (conserva los datos)
 down:
     {{compose}} down
