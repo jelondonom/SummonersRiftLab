@@ -28,10 +28,16 @@
 | 2026-12-20 | backend | ¿Rechazar segmentos incoherentes al cargar? | Sí | No |
 | 2026-12-20 | ml, backend | ¿Cómo se marcan los datos sintéticos? | Sufijo `-synthetic`; el cargador los rechaza en producción | No |
 | 2026-12-20 | qa | Partida en cuarentena en `build_clean` (R-03) | Sigue como descartada; en el piloto mirar `quarantined_files` | No |
+| 2026-12-22 | security | Alertas sin versión corregida (lightgbm, pillow) | Se ignoran una por una; revisar el 2027-01-22 | No |
+| 2026-12-22 | architect, security | Diseño de `forget` | Aprobado con condiciones C1–C5 | No |
+| 2026-12-22 | devops | Cupo de la API en producción | Se decide con el hosting, antes del deploy | Pendiente |
+| 2026-12-22 | qa | Proyecto de compose | Uno por agente; `srl` es del usuario | No |
 
 ## Pendiente del usuario
-- Personal key de Riot y clon aparte (K-01).
+- Clon aparte y piloto (K-01, K-02). Personal key antes de las 20 000 partidas.
 - Parches a descargar (recomendado: tres consecutivos).
+- Guardar cada petición de borrado fuera del repo y de la carpeta de datos (C3, por confirmar).
+- Cupo de la API en producción (con el hosting).
+- El 2027-01-22: revisar con security las excepciones de `pip-audit`.
 - Correo `noreply` en los commits.
 - Regla `deny` sobre `.env` en `.claude/settings.json`.
-- Antes de hacer público el producto: herramienta para borrar los datos de una persona.

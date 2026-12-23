@@ -4,6 +4,7 @@
 - Una sesión por agente. El usuario lleva los mensajes entre sesiones (modo manual).
 - El gerente prepara cada encargo listo para pegar. Los agentes no hablan entre sí.
 - El system prompt de cada agente está en `.claude/agents/<agente>.md` y en `docs/agents/PROMPTS.md`.
+- Docker es uno solo para todas las sesiones. Usa tu propio proyecto (`-p srl-<agente>-<ID>`) y puertos, y apágalo al terminar. `srl` es el proyecto del usuario: no se toca. Nunca `down -v` sobre algo que no hayas creado.
 
 ## Lectura obligatoria al iniciar (en este orden)
 1. `.claude/agents/<tu-agente>.md` — tu rol y protocolo.

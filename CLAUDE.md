@@ -36,6 +36,7 @@ Cambios fuera de tu carpeta: proponlos, no los hagas solo.
 - Reportar calibración (Brier) además de accuracy/AUC.
 - Datos y modelos fuera del repo (`/data`, `mlruns/` ignorados).
 - Leer solo `clean/`, `features/` y `static/`. Nunca `raw/`, `state/`, `quarantine/` ni `private/`.
+- No cargar modelos ni imágenes de terceros: de eso dependen las excepciones de `pip-audit` (`docs/security/excepciones-pip-audit.md`).
 
 ---
 

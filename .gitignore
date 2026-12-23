@@ -29,6 +29,7 @@ mlruns/
 *.sqlite-*
 *.tmp
 player_salt
+forgotten.json
 
 # Node
 node_modules/
