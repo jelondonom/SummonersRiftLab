@@ -44,6 +44,8 @@ Contexto: [threat model](../threat-model.md) · [hallazgos W1-06](W1-06-hallazgo
 - [ ] 🔴 Ningún contenedor recibe `RIOT_API_KEY`.
 - [ ] Usuario no root, versión fijada, `.dockerignore` que excluye `.env`.
 - [ ] Sin montar el repo entero ni el socket de Docker.
+- [ ] 🔴 Antes del deploy: Trivy sin CRITICAL ni HIGH **con arreglo** en lo que se ejecuta ([W3-08](W3-08-zap-trivy.md)).
+- [ ] La imagen final no lleva gestores de paquetes que no usa (npm, corepack, pip) (H-24).
 
 ## 6. W3-02 — base de la API (`backend`)
 - [ ] 🔴 Ningún endpoint acepta o devuelve PUUID o Riot ID.
@@ -61,7 +63,7 @@ Contexto: [threat model](../threat-model.md) · [hallazgos W1-06](W1-06-hallazgo
 - [ ] 🔴 La web no llama a Riot. Solo a nuestra API.
 - [ ] 🔴 Sin `dangerouslySetInnerHTML`, o con motivo y datos propios.
 - [ ] Imágenes remotas solo de hosts exactos (`ddragon.leagueoflegends.com`). Sin comodines.
-- [ ] Cabeceras en la configuración de Next.js: CSP, `nosniff`, `frame-ancestors`, `Referrer-Policy`.
+- [ ] 🔴 Cabeceras de seguridad y CSP según la [propuesta probada](W3-08-zap-trivy.md#csp-propuesta) (H-23). Sin `X-Powered-By`.
 - [ ] Enlaces externos con `rel="noopener noreferrer"`.
 - [ ] Aviso legal de Riot visible en el pie.
 - [ ] Sin analítica ni scripts de terceros sin aprobación del usuario.

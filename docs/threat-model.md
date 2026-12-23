@@ -1,9 +1,9 @@
 # Threat model (STRIDE) — v1
 
-- Base: ADR 0002 (ingesta) y ADR 0003 (almacenamiento). Código comprobado en `2c70fde`.
-- Alcance: ingesta y entorno de desarrollo (F1). La API, la web y el deploy se anotan como pendientes.
+- Base: ADR 0002 (ingesta), 0003 (almacenamiento) y 0004 (API). Código comprobado en `fed360b`.
+- Alcance: ingesta, y API y web en el compose local. El deploy se anota como pendiente.
 - Hallazgos con severidad y dueño: [`W1-06`](security/W1-06-hallazgos.md) y
-  [`W2-03 y W2-05`](security/W2-03-W2-05-revision.md).
+  [`W2-03 y W2-05`](security/W2-03-W2-05-revision.md) y [`W3-08`](security/W3-08-zap-trivy.md) (ZAP y Trivy).
 - Se revisa al cerrar cada fase.
 
 ## Qué protegemos
@@ -15,6 +15,7 @@
 | Integridad de los datos | `raw/` → Parquet → modelos | Resultados falsos |
 | Cuota de Riot | Memoria del limitador | 429 y posible bloqueo |
 | Repo y CI | GitHub, **público** | Lo que se sube se da por filtrado, aunque se borre |
+| Web y API | Contenedores; en local, solo en `127.0.0.1` | Una web ajena se aprovecha de quien la visita, o la API deja de responder |
 
 ## Límites de confianza
 
@@ -61,13 +62,16 @@ Estado: **hecho** (existe y se comprobó) · **diseño** (lo exige el ADR, falta
 | T21 | Privilegios | Un artefacto de modelo ejecuta código al cargarse (pickle) | Cargar solo modelos propios | regla para la ola 3 |
 | T22 | Información | Los datos de una persona vuelven tras borrarlos | Orden `forget`: filtra por contenido con una lista de HMAC (ADR 0003 §5) | diseño aprobado con condiciones; pendiente: [H-19](security/H-19-forget-revision.md) |
 | T23 | Información | Se vuelve a identificar a alguien desde `clean/` (`match_id` es público) | `clean/` no se publica ni se comparte; `player_key` y `match_id` no llegan a la API | hecho en el esquema de la API; regla para lo demás |
+| T24 | Manipulación | Una web ajena enmarca la nuestra (clickjacking) o un script inyectado se ejecuta | CSP, `frame-ancestors`, `nosniff` en la web | pendiente: H-23 ([propuesta probada](security/W3-08-zap-trivy.md#csp-propuesta)) |
+| T25 | Privilegios | Una vulnerabilidad conocida en una imagen de contenedor | Trivy antes del deploy; imágenes sin herramientas que no se usan | escaneado; pendiente: H-24, H-25 |
+| T26 | Servicio | Entradas raras o abuso tumban la API | Validación de entradas, 500 genérico, cupo por IP | hecho: ZAP activo sin ningún 500; cupo de producción pendiente |
 
 ## Fuera de alcance por ahora
 
 | Tema | Cuándo |
 |---|---|
-| Rate limiting propio, errores, CORS por entorno, `/docs` público, HSTS, ZAP | Ola 3 (F4) |
-| CSP y cabeceras de la web, Trivy, secretos del proveedor | Ola 4 (F5–F6) |
+| Cupo de la API en producción, HSTS en el proxy TLS, secretos del proveedor | Antes del deploy (ola 4) |
+| ZAP y Trivy contra la versión desplegada | Ola 4b |
 | RSO y opt-in | F7 |
 
 ## Riesgos aceptados
