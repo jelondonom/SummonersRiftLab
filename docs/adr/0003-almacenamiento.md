@@ -1,8 +1,8 @@
 # ADR 0003 — Almacenamiento: Parquet, DuckDB y etapas
 
-- Estado: aceptado (PR #7), enmendado el 2026-12-19 y el 2026-12-20
+- Estado: aceptado (PR #7), enmendado el 2026-12-19, el 2026-12-20 y el 2026-12-23
 - Fecha: 2026-12-19
-- Tarea: W2-01, enmiendas W1-01b y W1-01c (cambios al final, en "Enmiendas")
+- Tarea: W2-01, enmiendas W1-01b, W1-01c y W1-01d (cambios al final, en "Enmiendas")
 - Depende de: ADR 0002 (formato crudo, `Patch`, privacidad)
 - Afecta a: `data` (limpieza), `ml` (EDA y features), `ingestion` (Data Dragon)
 
@@ -276,7 +276,8 @@ python -m srl_ingestion forget
 
 1. **Pide el Riot ID por teclado**, no como argumento: un argumento queda en el historial de la consola.
    Obtiene el PUUID con account-v1, una sola llamada. Ninguno de los dos se escribe en logs ni en disco.
-2. Si Riot no encuentra la cuenta, avisa y no borra nada.
+2. Si Riot no encuentra la cuenta, avisa y no cambia nada: la persona pudo cambiar de nombre. Hay que
+   pedirle su Riot ID actual.
 3. Borra y muestra solo conteos. Después se ejecuta `build_clean` y se recalculan las features.
 
 ```python
@@ -303,7 +304,7 @@ def forget(data_dir: Path, puuid: str) -> ForgetReport:
 
 | Paso | Dónde | Acción |
 |---|---|---|
-| 1 | `private/forgotten.json` | Añade el HMAC del PUUID. Va primero: si se corta, la persona ya está excluida |
+| 1 | `private/forgotten.json` | Añade el HMAC del PUUID y después anota en el SQLite cuántas personas hay. Va primero: si se corta, la persona ya está excluida |
 | 2 | `clean/`, `rejected/`, `features/` | Borra las carpetas enteras, empezando por `clean/_build.json` |
 | 3 | `state/ingestion.sqlite` | Borra sus filas de `player_scan`, con `PRAGMA secure_delete=ON`. Sin él, SQLite puede dejar el texto en el archivo |
 | 4 | `raw/` y `quarantine/` | Borra `match` y `timeline` de sus partidas, y quita su entrada de cada foto de league conservando `fetched_at` |
@@ -311,8 +312,9 @@ def forget(data_dir: Path, puuid: str) -> ForgetReport:
 - Busca el PUUID en **todo el texto** del documento, no solo en los campos conocidos. Un documento de
   league roto que lo contenga se borra entero.
 - Borra los `.tmp` y los archivos que no se pueden descomprimir: no hay forma de saber a quién contienen.
-- Abre el SQLite en modo exclusivo, así que no corre a la vez que el crawler. Hay que cerrar los notebooks:
-  si Windows no deja borrar un archivo, la orden falla y dice cuál es.
+- Abre el SQLite en modo exclusivo **antes del paso 1**: si `crawl` o `revalidate` están en marcha, falla
+  sin cambiar nada. Un crawler en marcha no vería la lista nueva. Hay que cerrar los notebooks: si Windows
+  no deja borrar un archivo, la orden falla y dice cuál es.
 - Si se corta, se repite con la misma persona. El resultado es el mismo.
 
 **Cómo se evita que vuelva.** `forgotten.json` guarda una sal propia y la lista de HMAC-SHA256 completos:
@@ -322,15 +324,37 @@ def forget(data_dir: Path, puuid: str) -> ForgetReport:
 ```
 
 - Todo lo que escribe en `raw/` o `quarantine/` (`crawl` y `revalidate`) pasa antes por esta lista:
-  - **Fotos de league**: se quita la entrada de la persona. Por eso tampoco se buscan sus partidas.
-  - **`match` y `timeline`**: si aparece en la partida, no se guarda nada y el ID sale de la cola.
+  - **Fotos de league**: se quita la entrada de la persona. Por eso tampoco se buscan sus partidas. Si la
+    foto está rota, o la persona aparece fuera de las entradas, no se guarda la foto.
+  - **`match` y `timeline`**, rotos o no: si aparece en uno de los dos, no queda ninguno en disco y el ID
+    sale de la cola.
+  - `revalidate` borra de `quarantine/` lo que la contenga, en vez de pasarlo a `raw/`.
 - Es necesario mirar **el contenido**. La persona sigue jugando, y sus partidas nuevas llegan también a
   través de los otros nueve jugadores.
+- **Se mira todo el documento (C1)**, sobre incluido, no solo los campos conocidos: el PUUID puede llegar
+  en `metadata.participants`, en un campo nuevo o como clave de un mapa.
+  - En cada cadena y cada clave, a cualquier profundidad, se toma cada tramo de caracteres `[A-Za-z0-9_-]`
+    seguidos que mida de 60 a 90: `(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{60,90}(?![A-Za-z0-9_-])`. Se calcula
+    su HMAC y se busca en la lista.
+  - Así también se ve un PUUID dentro de un texto más largo, como una URL. Una partida tiene unos veinte
+    tramos: el coste es despreciable.
+  - Un PUUID pegado a otros de esos caracteres (`puuid_<PUUID>`) no se ve. No se conoce ningún campo así.
+- Lo descartado no se cuenta en `CrawlReport` ni en `RevalidateReport`: delataría que alguien pidió el
+  borrado.
 - **No se marcan sus partidas como `skipped`**, como proponía H-19. Esa lista delataría a la persona: basta
   con buscar quién se repite en todas. El coste es repetir alguna petición si otro jugador trae el mismo ID.
 - La sal es distinta de `player_salt`, que se puede perder sin consecuencias. Esta **no**: sin ella se
   pierde la exclusión.
-- Si el archivo existe y está dañado, `crawl` y `revalidate` **no arrancan**. Nunca se trata como una lista vacía.
+- Si el archivo existe y está dañado, `crawl`, `revalidate` y `forget` **no arrancan**. Nunca se trata como
+  una lista vacía.
+- **Si el archivo falta (C2), `crawl` y `revalidate` tampoco.** `forget` anota en el SQLite (tabla
+  `forgotten`, ADR 0002 §6) cuántas personas tiene la lista, y nunca baja esa cifra. Al arrancar, `crawl` y
+  `revalidate` la comparan con el archivo:
+  - Falta, y el SQLite dice que había alguna persona: no arrancan.
+  - Tiene menos personas que el SQLite: no arrancan.
+  - Tiene más, por ejemplo porque se borró el SQLite: anotan la cifra del archivo y siguen.
+- En los dos casos el mensaje dice cómo salir: restaurar el archivo de una copia o, si no la hay, quitar el
+  dañado y repetir `forget` por cada petición.
 - Guardar el HMAC es imprescindible para cumplir la petición. No sirve para saber quién es, salvo que ya se
   tenga su PUUID.
 
@@ -344,9 +368,20 @@ def forget(data_dir: Path, puuid: str) -> ForgetReport:
 **Límites que el usuario debe conocer:**
 
 - **Copias.** La orden solo ve su carpeta de datos. Las copias de `clean/` que usan los agentes se borran a
-  mano. Al restaurar un backup de `raw/` hay que repetir `forget`.
-- **Cambio de titular de key.** Los PUUID cambian y la lista deja de servir. La carpeta nueva empieza sin
-  exclusiones: hay que repetir `forget` por cada persona, **antes** de descargar.
+  mano. Al restaurar una copia de `raw/`, o de la carpeta entera, hay que repetir `forget` por cada
+  petición: si la copia trae también un SQLite antiguo, nada avisa de que falta alguien.
+
+**Peticiones de borrado y cambio de titular de key (C3).** El proyecto no guarda Riot IDs, así que la lista
+de personas está fuera de él:
+
+- El usuario conserva cada petición **donde llegó** (correo o formulario), fuera del repo y de la carpeta de
+  datos.
+- Con otra key los PUUID cambian y `forgotten.json` deja de servir (ADR 0002, punto 3 del contexto). La
+  carpeta nueva empieza sin exclusiones: quien tenga la key nueva necesita las peticiones y ejecuta `forget`
+  por cada una **antes del primer `crawl`**.
+- Si un Riot ID ya no existe, `forget` avisa y no cambia nada. Se pide el actual a la persona por la misma
+  vía. La petición queda pendiente; al completarla, `forget` borra también lo descargado mientras tanto.
+- Las mismas peticiones sirven para rehacer la lista si se pierde `forgotten.json` (C2).
 
 ### 6. Data Dragon
 
@@ -564,6 +599,16 @@ Qué features calcular (`ml`), publicación a PostgreSQL y contrato de la API (A
 |---|---|---|
 | 5 | Orden `forget` y lista de personas excluidas | H-19, decisión del usuario de borrar a petición |
 | 1 | `private/forgotten.json`; `forget` puede borrar carpetas derivadas | la misma |
+
+**2026-12-23 (W1-01d).** Origen: `docs/security/H-19-forget-revision.md`, condiciones C1 a C3.
+
+| Sección | Cambio | Origen |
+|---|---|---|
+| 5 | El filtro mira cada cadena y cada clave del documento; qué se descarta de cada tipo y en `revalidate` | C1 |
+| 5 | `forget` anota cuántas personas hay y nunca baja la cifra; sin el archivo, o con menos, `crawl` y `revalidate` no arrancan | C2 |
+| 5 | `forget` toma el candado del SQLite antes del paso 1 y no arranca con el archivo dañado | C2 |
+| 5 | Las peticiones se guardan donde llegaron; procedimiento del cambio de key; Riot ID que ya no existe | C3 |
+| 5 | Lo descartado no se cuenta en los informes | `architect`, mismo motivo que `ForgetReport` |
 
 ## Fuentes
 

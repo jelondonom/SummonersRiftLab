@@ -1,8 +1,8 @@
 # ADR 0004 — Contrato de la API pública
 
-- Estado: aceptado (PR #8), enmendado el 2026-12-20
+- Estado: aceptado (PR #8), enmendado el 2026-12-20 y el 2026-12-23
 - Fecha: 2026-12-19
-- Tarea: W3-01, enmienda W1-01c (cambios al final, en "Enmiendas")
+- Tarea: W3-01, enmiendas W1-01c y W1-01d (cambios al final, en "Enmiendas")
 - Depende de: ADR 0002 (privacidad) y ADR 0003 (tablas, `patch_id`, `player_key`)
 - Afecta a: `data` (modelos), `ml` (publicación), `backend` (endpoints), `frontend` (tipos)
 
@@ -289,8 +289,15 @@ El valor exacto se revisa con datos reales. Cambiarlo es editar tres constantes 
 ```
 
 - Sin `release.json`, la publicación está incompleta y el cargador la rechaza.
-- `release_id` es nuevo en cada publicación (p. ej. `1624-20261219t1030`). El mismo parche puede
-  publicarse varias veces, por ejemplo al reentrenar.
+- `release_id` es nuevo en cada publicación (p. ej. `1624-20261219t103000`). Lleva segundos: dos
+  publicaciones en el mismo minuto deben dar otro ETag. El mismo parche puede publicarse varias veces, por
+  ejemplo al reentrenar.
+- Curvas y spikes solo de segmentos que su ficha lista en `ChampionDetail.segments`. Una línea con otro
+  rechaza la publicación entera: la ficha y sus curvas deben coincidir. Al revés no: un segmento de la ficha
+  puede no tener curvas.
+- **Datos sintéticos.** Si `clean/` viene de datos generados, `srl_ml` añade `-synthetic` al `release_id`
+  (p. ej. `1624-20261219t103000-synthetic`). El cargador solo lo acepta con `SRL_API_ENV=local`; sin la
+  variable se asume producción. La web reconoce el sufijo y avisa de que los datos son falsos.
 - `srl_ml` pasa a importar `srl_schemas` directamente. No crea ningún ciclo.
 
 ```python
@@ -333,7 +340,7 @@ La respuesta depende solo de la URL, de la publicación y de la versión del có
 
 ```text
 Datos de un parche:  W/"<versión de la API>-<release_id>"
-/v1/meta:            W/"<versión de la API>-<loaded_at más reciente>"
+/v1/meta:            W/"<versión de la API>-<huella de todas las cargas>"
 ```
 
 | Petición | `Cache-Control` |
@@ -346,11 +353,14 @@ Datos de un parche:  W/"<versión de la API>-<release_id>"
 - Con `If-None-Match` igual, se responde **304 sin leer el documento**: basta con el `release_id`.
 - Si se vuelve a publicar un parche, un navegador puede tardar hasta 24 h en verlo. Es aceptable para
   datos históricos. La web pide siempre `meta` primero y usa el parche explícito que recibe.
-- `/v1/meta` lista **todos** los parches, así que su ETag debe cambiar con cualquier carga. Usa el `loaded_at`
-  más reciente de `releases`, en UTC y con microsegundos (p. ej. `20261220t103000123456`).
+- `/v1/meta` lista **todos** los parches, así que su ETag debe cambiar con cualquier carga. La huella son los
+  16 primeros caracteres hexadecimales del SHA-256 de `patch_id:loaded_at` de **cada** fila de `releases`,
+  del parche más nuevo al más antiguo. `loaded_at` entra en segundos desde 1970: la zona horaria no influye.
+- Cambia al cargar un parche antiguo, al volver a una publicación anterior, al recargar la misma y al quitar
+  un parche de la base.
 - `generated_at` no sirve: al cargar un parche antiguo, o al volver a una publicación anterior, el máximo puede
   no cambiar. El cliente recibiría un 304 con la lista vieja.
-- `loaded_at` lo pone PostgreSQL en cada carga. No sale en la respuesta JSON. Las cargas se hacen de una en una.
+- `loaded_at` lo pone PostgreSQL en cada carga. No sale en la respuesta JSON.
 - No hace falta Redis: la caché HTTP y una lectura por clave primaria bastan.
 
 ### 8. Seguridad y límites
@@ -426,3 +436,12 @@ individuales con RSO (F7).
 | Sección | Cambio | Origen |
 |---|---|---|
 | 7 | El ETag de `/v1/meta` sale de `loaded_at`, no de `release_id` por `generated_at` | decisión (`backend`) |
+
+**2026-12-23 (W1-01d).** Ajusta el ADR a lo programado en W3-04c (PR #47).
+
+| Sección | Cambio | Origen |
+|---|---|---|
+| 5 | El cargador rechaza curvas y spikes de un segmento que la ficha no lista | decisión (`backend`) |
+| 5 | Sufijo `-synthetic`: solo se carga con `SRL_API_ENV=local` | decisión (`ml`, `backend`) |
+| 5 | `release_id` con segundos | código de `srl_ml` |
+| 7 | El ETag de `/v1/meta` es una huella de todas las cargas, no el `loaded_at` más reciente | código de W3-04c |

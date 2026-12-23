@@ -1,8 +1,8 @@
 # ADR 0002 — Contratos de ingesta y datos
 
-- Estado: aceptado (PR #4), enmendado el 2026-12-19 y el 2026-12-20
+- Estado: aceptado (PR #4), enmendado el 2026-12-19, el 2026-12-20 y el 2026-12-23
 - Fecha: 2026-12-18
-- Tarea: W1-01, enmiendas W1-01b y W1-01c (cambios al final, en "Enmiendas")
+- Tarea: W1-01, enmiendas W1-01b, W1-01c y W1-01d (cambios al final, en "Enmiendas")
 - Afecta a: `data` (W1-02), `ingestion` (W1-03 y crawler), `ml` (spike de stacks)
 
 ## Contexto
@@ -737,12 +737,13 @@ LAN y LAS comparten el cupo de `americas` sin código especial, porque la clave 
 ### 6. Crawler: idempotencia, reanudación y prueba de "20k sin duplicados"
 
 La regla para no repetir partidas es una sola: **si el archivo existe en `raw/` o en `quarantine/`,
-no se descarga**. `state/ingestion.sqlite` solo evita repetir búsquedas:
+no se descarga**. `state/ingestion.sqlite` evita repetir búsquedas y vigila `forgotten.json`:
 
 | Tabla | Columnas | Para qué |
 |---|---|---|
 | `player_scan` | `platform`, `queue`, `puuid` (los tres son la PK), `scanned_until` | pedir solo IDs nuevos, con `start_time` |
 | `match_queue` | `match_id` (PK), `status` (`pending` o `skipped`), `reason` | no perder IDs ya encontrados ni insistir en un 404 |
+| `forgotten` | `players`, en una sola fila | saber cuántas personas debe tener `private/forgotten.json` (ADR 0003 §5) |
 
 - La clave de `player_scan` es triple porque un mismo jugador puede tener partidas en las dos colas. Con
   solo el PUUID, buscar en SOLO ocultaría las de FLEX.
@@ -751,7 +752,8 @@ no se descarga**. `state/ingestion.sqlite` solo evita repetir búsquedas:
   Si se corta a mitad, ese jugador se busca de nuevo.
 - `scanned_until` es la hora de **inicio** de la búsqueda **menos 2 h**. Así no se pierde una partida que
   estaba en curso al buscar. Repetir IDs no cuesta nada: ya se deduplican.
-- Borrar el SQLite nunca causa descargas repetidas de partidas; solo repite búsquedas.
+- Borrar el SQLite nunca causa descargas repetidas de partidas; solo repite búsquedas. La cifra de
+  `forgotten` se vuelve a tomar del archivo al arrancar.
 - El SQLite se abre en modo exclusivo. Un segundo crawler falla al arrancar, en vez de gastar el cupo.
 - Si hay `match` pero no `timeline`, al reanudar se pide solo lo que falta.
 - Se descartan los IDs sin prefijo `LA1_` o `LA2_` (p. ej. jugadores que cambiaron de servidor).
@@ -766,8 +768,9 @@ no se descarga**. `state/ingestion.sqlite` solo evita repetir búsquedas:
   | `league_entries` | es una lista, aunque tenga entradas inválidas | no es una lista |
   | `league_apex` | trae `tier`, `queue` y una lista `entries`, aunque tenga entradas inválidas | falta alguno de los tres |
 
-- Una página con entradas pero **ninguna válida** también va a `raw/`, pero cuenta como documento fallido
-  para el corte de 20, y `verify_raw` la suma en `unreadable_files`.
+- Una página con entradas pero **ninguna válida** también va a `raw/` y cuenta como documento fallido
+  para el corte de 20. `verify_raw` no la suma en `unreadable_files`: el archivo se lee bien, lo malo son
+  sus entradas. Estas, como cualquier entrada que no valida, cuentan en `invalid_league_entries`.
 - Con 20 documentos fallidos seguidos **del mismo tipo** el crawler se detiene: Riot probablemente cambió el
   formato. Se corrige el modelo, se revalida la cuarentena y se reanuda.
 
@@ -824,13 +827,18 @@ from pathlib import Path
 
 @dataclass(frozen=True, slots=True)
 class IngestReport:
-    """Solo conteos: se puede pegar en un PR, no lleva PUUID ni IDs de partida."""
+    """Conteos, sin PUUID ni IDs de partida.
+
+    `unmodeled_keys` son nombres que envía Riot: una persona los lee antes de pegar el
+    informe en un sitio público (H-18).
+    """
 
     complete_matches: int  # con match y timeline legibles
     distinct_match_ids: int  # valores distintos de metadata.matchId entre las completas
     id_mismatches: int  # nombre, carpeta, sobre, matchId y platformId no coinciden entre sí
     incomplete_matches: int  # falta match o timeline
-    unreadable_files: int  # gzip corrupto o que no cumple el modelo
+    unreadable_files: int  # gzip corrupto o documento que no cumple el modelo
+    invalid_league_entries: int  # entradas de league que no validan, en páginas legibles
     quarantined_files: int
     remakes: int  # incluidos en complete_matches
     by_segment: Mapping[str, int]  # "LA1|420|16.24" -> partidas
@@ -850,6 +858,9 @@ El criterio de F1 se cumple si, a la vez:
 3. `id_mismatches == 0` y `unreadable_files == 0`.
 4. `fields_never_seen` está vacío. Un campo que no aparece en ninguna partida es un nombre mal
    escrito o renombrado por Riot, no un cero.
+
+`invalid_league_entries` no entra en el criterio: cambia qué jugadores se buscan, no las partidas. Un
+valor alto en el piloto indica que Riot cambió el formato de league.
 
 Además, un test en CI corta el crawler a mitad, lo reanuda con `httpx.MockTransport` y comprueba que
 cada `match` y cada `timeline` se pidió una sola vez.
@@ -1068,6 +1079,15 @@ inválidas de league.
 | 2, 3, 7 | `leaguePoints`, `wins` y `losses` en `REDACTED_KEYS` | decisión del usuario |
 | 7, 10 | Cuándo se borra el crudo; las dos decisiones salen de "Pendiente del usuario" | decisión del usuario |
 | 4, 6 | El crawler respeta la lista de personas excluidas | H-19 (ADR 0003 §5) |
+
+**2026-12-23 (W1-01d).** Origen: el código de W2-05 (`a247c06`) y `docs/security/H-19-forget-revision.md`.
+
+| Sección | Cambio | Origen |
+|---|---|---|
+| 6 | Una página de league sin entradas válidas ya no suma en `unreadable_files` | R-01 (`qa`), código de W2-05 |
+| 6 | `invalid_league_entries` en `IngestReport`; no entra en el criterio de F1 | la misma |
+| 6 | Docstring de `IngestReport`: `unmodeled_keys` se lee antes de pegar el informe | H-18 |
+| 6 | Tabla `forgotten` en el SQLite | C2 (ADR 0003 §5) |
 
 ## Fuentes
 
