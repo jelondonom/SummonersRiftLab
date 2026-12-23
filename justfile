@@ -32,12 +32,12 @@ check: lint types test
 api $SRL_API_ENV=env("SRL_API_ENV", "local") $DATABASE_URL=env("DATABASE_URL", "postgresql+psycopg://srl_api:srl_api@127.0.0.1:5433/srl"):
     uv run python -m uvicorn srl_api.main:app --reload
 
-# ---------- Infraestructura local (Postgres + MLflow + API) ----------
+# ---------- Infraestructura local (Postgres + MLflow + API + web) ----------
 compose := "docker compose -f infra/docker-compose.yml"
 
 # --force-recreate: tras un choque de puerto, un reintento sin él arranca el contenedor sin publicarlo.
 
-# Levanta todo y espera a que esté healthy. Sin la API (para `just api`): just up postgres mlflow
+# Levanta todo y espera a que esté healthy. Sin API ni web (para desarrollar): just up postgres mlflow
 up *services:
     {{compose}} up -d --build --wait --force-recreate {{services}}
     @{{compose}} ps
@@ -55,7 +55,7 @@ down:
 ps:
     {{compose}} ps
 
-# Logs en vivo; opcional: just logs api | just logs postgres | just logs mlflow
+# Logs en vivo; opcional: just logs web | just logs api | just logs postgres | just logs mlflow
 logs service="":
     {{compose}} logs -f --tail=100 {{service}}
 
