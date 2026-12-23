@@ -3,37 +3,44 @@ import Form from "next/form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ApiErrorPanel } from "@/components/api-error-panel";
+import { ChampionImage } from "@/components/champion-image";
 import { CurveGrid, type MetricData } from "@/components/curve-grid";
+import { DataNotice } from "@/components/data-notice";
+import { PatchSelect } from "@/components/patch-select";
 import { SegmentSelect } from "@/components/segment-select";
 import { SpikeTable } from "@/components/spike-table";
 import {
   type ApiFailure,
   getChampion,
-  getCurrentRelease,
   getCurve,
+  getReleases,
   getSpikes,
   listChampions,
 } from "@/lib/api/client";
 import type { Metric } from "@/lib/api/types";
+import { championImages } from "@/lib/ddragon";
 import { formatNumber } from "@/lib/format";
 import { METRICS, segmentLabel } from "@/lib/labels";
+import { patchParams, pickRelease, withQuery } from "@/lib/releases";
 import { pickSegment, segmentKey, sortSegments } from "@/lib/segments";
 import { championTable } from "@/lib/tables";
 
+type Props = PageProps<"/campeones/[id]">;
+
 /** Busca en la lista (una sola petición en caché): un id inventado no llega a la API. */
-async function findChampion(param: string) {
-  const release = await getCurrentRelease();
-  if (!release.ok) return release;
-  const list = await listChampions(release.data);
+async function findChampion(param: string, patch: string | string[] | undefined) {
+  const releases = await getReleases();
+  if (!releases.ok) return releases;
+  const picked = pickRelease(releases.data, patch);
+  const list = await listChampions(picked.release);
   if (!list.ok) return list;
   const champion = list.data.champions.find((c) => String(c.champion_id) === param);
-  return { ok: true as const, release: release.data, champion };
+  return { ok: true as const, releases: releases.data, ...picked, champion };
 }
 
-export async function generateMetadata({
-  params,
-}: PageProps<"/campeones/[id]">): Promise<Metadata> {
-  const found = await findChampion((await params).id);
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const [{ id }, { parche }] = await Promise.all([params, searchParams]);
+  const found = await findChampion(id, parche);
   if (!found.ok) return { title: "Campeón" };
   return { title: found.champion?.name ?? "Página no encontrada" };
 }
@@ -47,17 +54,37 @@ function Failure({ failure }: { failure: ApiFailure }) {
   );
 }
 
-export default async function ChampionPage({ params, searchParams }: PageProps<"/campeones/[id]">) {
-  const found = await findChampion((await params).id);
+export default async function ChampionPage({ params, searchParams }: Props) {
+  const [{ id: param }, { parche, segmento }] = await Promise.all([params, searchParams]);
+  const found = await findChampion(param, parche);
   if (!found.ok) return <Failure failure={found} />;
-  const { release, champion } = found;
-  if (!champion) notFound();
+  const { releases, release, chosen, fallback: patchFallback, champion } = found;
+
+  if (!champion) {
+    // Sin parche pedido es una URL que no existe. Con parche, puede estar en otro.
+    if (!chosen) notFound();
+    return (
+      <>
+        <DataNotice release={release} fallback={false} />
+        <h1 className="mb-4 text-2xl font-semibold">Campeón</h1>
+        <p className="mb-4">Este campeón no tiene datos en el parche {release.patch}.</p>
+        <Form action={`/campeones/${encodeURIComponent(param)}`} className="flex items-end gap-3">
+          <PatchSelect releases={releases} value={release.patch} />
+          <button type="submit" className="rounded border border-line px-4 py-2">
+            Ver
+          </button>
+        </Form>
+      </>
+    );
+  }
 
   const id = champion.champion_id;
-  const detail = await getChampion(release, id);
+  const [detail, images] = await Promise.all([
+    getChampion(release, id),
+    championImages(release.patch),
+  ]);
   if (!detail.ok) return <Failure failure={detail} />;
 
-  const { segmento } = await searchParams;
   const { selected, fallback } = pickSegment(
     detail.data.segments,
     typeof segmento === "string" ? segmento : undefined,
@@ -88,16 +115,23 @@ export default async function ChampionPage({ params, searchParams }: PageProps<"
 
   return (
     <>
-      <h1 className="text-2xl font-semibold">{champion.name}</h1>
-      <p className="mb-4 text-muted">
-        Parche {release.patch} · {segmentLabel(segment)} · {formatNumber(sample.games)} partidas de{" "}
-        {formatNumber(sample.players)} jugadores. Valores acumulados por minuto.
-      </p>
+      <DataNotice release={release} fallback={patchFallback} />
+      <div className="mb-4 flex items-center gap-4">
+        <ChampionImage src={images.get(champion.key)} size={64} eager />
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold">{champion.name}</h1>
+          <p className="text-muted">
+            Parche {release.patch} · {segmentLabel(segment)} · {formatNumber(sample.games)} partidas
+            de {formatNumber(sample.players)} jugadores. Valores acumulados por minuto.
+          </p>
+        </div>
+      </div>
 
       <Form action={`/campeones/${id}`} className="mb-4 flex flex-wrap items-end gap-3">
+        <PatchSelect releases={releases} value={release.patch} />
         <SegmentSelect segments={sortSegments(detail.data.segments)} value={segmentKey(segment)} />
         <button type="submit" className="rounded border border-line px-4 py-2">
-          Ver grupo
+          Ver
         </button>
       </Form>
       {fallback && (
@@ -107,7 +141,11 @@ export default async function ChampionPage({ params, searchParams }: PageProps<"
       )}
       <p className="mb-8">
         <Link
-          href={`/comparar?a=${id}&segmento=${segmentKey(segment)}`}
+          href={withQuery("/comparar", {
+            a: String(id),
+            segmento: segmentKey(segment),
+            ...patchParams(release),
+          })}
           prefetch={false}
           className="underline"
         >

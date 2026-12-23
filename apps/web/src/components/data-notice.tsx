@@ -1,18 +1,21 @@
-// Marca los datos sintéticos. La publicación lo declara en el sufijo de `release_id`.
-import { connection } from "next/server";
-import { getCurrentRelease } from "@/lib/api/client";
+// Avisos sobre la publicación que se está mostrando. Cada página pasa la del parche elegido.
+import type { PatchRelease } from "@/lib/api/client";
 
-export async function DataNotice() {
-  await connection(); // se decide en cada petición: el build no necesita la API
-  const release = await getCurrentRelease();
-  if (!release.ok || !release.data.synthetic) return null;
-
+export function DataNotice({ release, fallback }: { release: PatchRelease; fallback: boolean }) {
   return (
-    <aside aria-label="Aviso sobre los datos" className="border-b border-line bg-warning-surface">
-      <p className="mx-auto max-w-5xl px-4 py-2 text-sm">
-        <strong>Datos sintéticos, falsos.</strong> Campeones y cifras generados para pruebas. No
-        salen de partidas reales.
-      </p>
-    </aside>
+    <>
+      {release.synthetic && (
+        // La publicación lo declara con el sufijo `-synthetic` en `release_id`.
+        <p role="note" className="mb-6 rounded border border-line bg-warning-surface px-4 py-2 text-sm">
+          <strong>Datos sintéticos, falsos.</strong> Campeones y cifras generados para pruebas. No
+          salen de partidas reales.
+        </p>
+      )}
+      {fallback && (
+        <p role="status" className="mb-6">
+          El parche pedido no está publicado. Se muestra el {release.patch}.
+        </p>
+      )}
+    </>
   );
 }
