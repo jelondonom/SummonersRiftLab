@@ -8,7 +8,7 @@ Dueño: `qa`. Contratos de referencia: ADR 0002, aceptado y enmendado (si cambia
 |---|---|---|---|
 | Unitarias | `packages/*/tests`, `services/*/tests` | cada agente (`qa` añade casos) | lógica de un paquete |
 | Contrato | `tests/contract/` | `qa` | lo que un paquete produce, el siguiente lo acepta |
-| Integración | `tests/integration/` | `qa` | varios paquetes juntos, desde F1 con el crawler |
+| E2E | `tests/e2e/` | `qa` | publish → cargador → API en Docker → web |
 | Infra | `.github/workflows/ci.yml` | `qa` | `docker compose config` |
 | Web | `apps/web/tests`, `apps/web/e2e` | `frontend` | Vitest, Playwright y axe; `qa` los corre en CI |
 
@@ -88,12 +88,27 @@ alias mal escrito, un campo eliminado o un obligatorio nuevo, sí.
 
 Los identificadores `A-nn` son los hallazgos del informe W1-05.
 
+## E2E (W3-07)
+
+`uv run python tests/e2e/run.py` (Docker, pnpm y un navegador de Playwright). Genera 2400
+partidas sintéticas, levanta un proyecto de compose propio (`srl-qa-e2e`) y lo borra al acabar.
+
+| Paso | Comprueba |
+|---|---|
+| Cargador | carga con `SRL_API_ENV=local`; en producción rechaza lo sintético |
+| `test_api_real.py` | la API sirve cada documento tal como se publicó; errores, caché y usuario de solo lectura. Sin límite de peticiones |
+| `web.spec.ts` | todas las fichas, filtros, grupos, tablas y comparador muestran lo publicado; axe y móvil. Con el límite de producción |
+
+`--data <carpeta>` reutiliza una publicación; `--keep` deja el stack levantado. En la suite
+normal `test_api_real.py` se salta.
+
 ## Cobertura y CI
 
 - CI repite `just check`: ruff, formato, mypy, pytest. Con Python 3.12 fijado.
 - El job `python` levanta PostgreSQL 16 y define `SRL_TEST_DATABASE_URL`. En local, sin la variable,
   esos tests se saltan.
 - Job `api-image`: construye la imagen de la API y espera su healthcheck.
+- Job `e2e`: `tests/e2e/run.py`.
 - Job `web`: `pnpm install --frozen-lockfile`, lint, typecheck, `test`, build y `test:e2e` con el
   Chromium de Playwright, en Node 24.
 - Actions fijadas por SHA y `persist-credentials: false` en cada checkout.

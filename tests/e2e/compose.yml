@@ -1,0 +1,9 @@
+# Se suma a infra/docker-compose.yml para el e2e: imagen propia, así no pisa `srl-api:dev`.
+# `run.py` añade proyecto (`srl-qa-e2e`), puertos y carpeta de datos propios.
+services:
+  migrate:
+    image: srl-api:qa-e2e
+  load:
+    image: srl-api:qa-e2e
+  api:
+    image: srl-api:qa-e2e
