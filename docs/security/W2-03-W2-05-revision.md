@@ -44,7 +44,7 @@ conducta y puntos de liga.
 | ID | Severidad | Hallazgo | Dueño | Cuándo |
 |---|---|---|---|---|
 | H-18 | Baja | El informe de `verify` puede mostrar texto que envía Riot | ingestion | antes de pegar el primer informe |
-| H-19 | **Media** | Borrar a una persona no es definitivo: el crawler la vuelve a descargar | architect → ingestion + data | antes de la primera petición de borrado y del producto público |
+| H-19 | **Media** | Borrar a una persona no es definitivo: el crawler la vuelve a descargar ([diseño revisado](H-19-forget-revision.md)) | architect → ingestion + data | antes de la primera petición de borrado y del producto público |
 | H-20 | Baja | La sal y los temporales no están ignorados fuera de `/data` | gerente | con el próximo PR de coordinación |
 | H-21 | Baja | Un texto mal formado de Riot deja el crawler sin poder avanzar | ingestion | antes de las 20 000 partidas |
 

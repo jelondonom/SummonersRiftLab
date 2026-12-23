@@ -57,9 +57,9 @@ Estado: **hecho** (existe y se comprobó) · **diseño** (lo exige el ADR, falta
 | T17 | Repudio | No se sabe qué se descargó ni cuándo | `fetched_at` en cada archivo; `IngestReport` sin PII | hecho; leer el informe antes de pegarlo: H-18 |
 | T18 | Servicio | Se agota la cuota o Riot bloquea la key | Limitador, `Retry-After`, un proceso por key, parada ante 401/403 | hecho |
 | T19 | Servicio | El crudo llena el disco | Piloto de 200 partidas para medir | diseño |
-| T20 | Privilegios | Dependencia o action maliciosa | Lockfile con hashes, pip-audit, actions por SHA, CodeQL | hecho; digests y hashes de imágenes antes del deploy: H-10 |
+| T20 | Privilegios | Dependencia o action maliciosa | Lockfile con hashes, pip-audit, actions por SHA, CodeQL | hecho; digests y hashes de imágenes antes del deploy: H-10. Dos alertas sin arreglo ignoradas hasta el 2027-01-22: [excepciones](security/excepciones-pip-audit.md) |
 | T21 | Privilegios | Un artefacto de modelo ejecuta código al cargarse (pickle) | Cargar solo modelos propios | regla para la ola 3 |
-| T22 | Información | Los datos de una persona vuelven tras borrarlos | Orden `forget` con exclusión permanente | pendiente: H-19 |
+| T22 | Información | Los datos de una persona vuelven tras borrarlos | Orden `forget`: filtra por contenido con una lista de HMAC (ADR 0003 §5) | diseño aprobado con condiciones; pendiente: [H-19](security/H-19-forget-revision.md) |
 | T23 | Información | Se vuelve a identificar a alguien desde `clean/` (`match_id` es público) | `clean/` no se publica ni se comparte; `player_key` y `match_id` no llegan a la API | hecho en el esquema de la API; regla para lo demás |
 
 ## Fuera de alcance por ahora
