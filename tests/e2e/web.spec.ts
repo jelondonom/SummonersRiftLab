@@ -96,12 +96,12 @@ test("la lista muestra lo publicado y filtra por cada rol", async ({ page }) => 
   await expect(page.getByText("Datos sintéticos, falsos.")).toBeVisible();
   const cards = page.getByRole("main").getByRole("listitem");
   const names = DETAILS.map((d) => d.champion.name).sort((a, b) => a.localeCompare(b, "es", { numeric: true }));
-  await expect(cards.locator("span:first-child")).toHaveText(names);
+  await expect(cards.locator("span.font-semibold")).toHaveText(names);
 
   for (const [role, label] of Object.entries(ROLES)) {
     await page.getByLabel("Rol").selectOption({ label });
     await page.getByRole("button", { name: "Filtrar" }).click();
-    await expect(page).toHaveURL(new RegExp(`\\?rol=${role}$`));
+    await expect(page).toHaveURL(new RegExp(`[?&]rol=${role}$`)); // puede ir tras ?parche=
     await expect(cards).toHaveCount(DETAILS.filter((d) => d.champion.roles.includes(role)).length);
   }
 });

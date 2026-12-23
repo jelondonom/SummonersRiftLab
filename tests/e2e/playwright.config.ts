@@ -33,7 +33,11 @@ export default defineConfig({
     command: `pnpm build && pnpm exec next start -p ${PORT} -H 127.0.0.1`,
     cwd: web,
     url: baseURL,
-    env: { SRL_API_URL: process.env.SRL_E2E_API_URL! },
+    env: {
+      SRL_API_URL: process.env.SRL_E2E_API_URL!,
+      // Retratos (W4-04): la API local responde 404 y la web sale sin imágenes. Sin ir al CDN.
+      SRL_DDRAGON_URL: process.env.SRL_E2E_API_URL!,
+    },
     reuseExistingServer: false,
     timeout: 180_000,
   },
