@@ -101,6 +101,34 @@ jobs:
             exit 1
           }
 
+  e2e:
+    # publish (sintético) -> cargador -> API en Docker -> web. Ver tests/e2e/run.py.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Instalar dependencias de Python
+        run: uv sync --all-packages --locked
+      - name: Instalar dependencias de la web y Chromium
+        working-directory: apps/web
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+      - name: E2E contra la API real
+        run: uv run python tests/e2e/run.py
+
   compose:
     # Solo valida la configuración: no construye imágenes ni levanta servicios.
     runs-on: ubuntu-latest
