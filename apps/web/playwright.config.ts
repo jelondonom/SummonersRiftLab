@@ -24,7 +24,10 @@ export default defineConfig({
     {
       command: `pnpm build && pnpm exec next start -p ${PORT} -H 127.0.0.1`,
       url: baseURL,
-      env: { SRL_API_URL: `http://127.0.0.1:${API_PORT}` },
+      env: {
+        SRL_API_URL: `http://127.0.0.1:${API_PORT}`,
+        SRL_DDRAGON_URL: `http://127.0.0.1:${API_PORT}`,
+      },
       reuseExistingServer: false,
       timeout: 180_000,
     },

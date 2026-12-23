@@ -28,12 +28,14 @@ export interface ApiFailure {
 }
 export type ApiResult<T> = { ok: true; data: T } | ApiFailure;
 
-/** La publicación vigente: de aquí salen el `patch` explícito y la clave de caché. */
-export interface CurrentRelease {
+/** Una publicación: de aquí salen el `patch` explícito y la clave de caché. */
+export interface PatchRelease {
   patch: string;
   releaseId: string;
   games: number;
   synthetic: boolean;
+  /** Es `latest_patch`: el que se muestra si no se pide otro. */
+  latest: boolean;
 }
 
 type FetchOptions = RequestInit & { next: { revalidate: number } };
@@ -73,25 +75,23 @@ async function request<T>(path: string, options: FetchOptions): Promise<ApiResul
   }
 }
 
-/** `/v1/meta` va primero: el resto de peticiones usa su parche. */
-export const getCurrentRelease = cache(async (): Promise<ApiResult<CurrentRelease>> => {
+/** `/v1/meta` va primero: el resto de peticiones usa uno de sus parches. */
+export const getReleases = cache(async (): Promise<ApiResult<PatchRelease[]>> => {
   const meta = await request<Meta>("/v1/meta", { next: { revalidate: META_TTL_SECONDS } });
   if (!meta.ok) return meta;
-  const release = meta.data.releases.find((r) => r.patch === meta.data.latest_patch);
-  if (!release) return { ok: false, code: "not_ready" };
-  return {
-    ok: true,
-    data: {
-      patch: release.patch,
-      releaseId: release.release_id,
-      games: release.games,
-      synthetic: release.release_id.endsWith("-synthetic"),
-    },
-  };
+  const releases = meta.data.releases.map((r) => ({
+    patch: r.patch,
+    releaseId: r.release_id,
+    games: r.games,
+    synthetic: r.release_id.endsWith("-synthetic"),
+    latest: r.patch === meta.data.latest_patch,
+  }));
+  if (!releases.some((r) => r.latest)) return { ok: false, code: "not_ready" };
+  return { ok: true, data: releases };
 });
 
 function published<T>(
-  release: CurrentRelease,
+  release: PatchRelease,
   path: string,
   params: Record<string, string> = {},
 ): Promise<ApiResult<T>> {
@@ -105,21 +105,21 @@ function published<T>(
 
 const segmentParams = ({ role, tier, platform }: Segment) => ({ role, tier, platform });
 
-export const listChampions = cache((release: CurrentRelease) =>
+export const listChampions = cache((release: PatchRelease) =>
   published<ChampionList>(release, "/v1/champions"),
 );
 
-export const getChampion = cache((release: CurrentRelease, id: number) =>
+export const getChampion = cache((release: PatchRelease, id: number) =>
   published<ChampionDetail>(release, `/v1/champions/${id}`),
 );
 
-export function getCurve(release: CurrentRelease, id: number, segment: Segment, metric: Metric) {
+export function getCurve(release: PatchRelease, id: number, segment: Segment, metric: Metric) {
   return published<Curve>(release, `/v1/champions/${id}/curves`, {
     metric,
     ...segmentParams(segment),
   });
 }
 
-export function getSpikes(release: CurrentRelease, id: number, segment: Segment) {
+export function getSpikes(release: PatchRelease, id: number, segment: Segment) {
   return published<SpikeList>(release, `/v1/champions/${id}/spikes`, segmentParams(segment));
 }
