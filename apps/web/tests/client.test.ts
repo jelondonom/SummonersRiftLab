@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getCurrentRelease, getCurve, listChampions } from "@/lib/api/client";
+import { getCurve, getReleases, listChampions } from "@/lib/api/client";
 import { CHAMPIONS, DETAILS, meta } from "./fixtures";
 
-const RELEASE = { patch: "16.24", releaseId: "1624-abc-synthetic", games: 1, synthetic: true };
+const RELEASE = { patch: "16.24", releaseId: "1624-abc-synthetic", games: 1, synthetic: true, latest: true };
 
 const json = (body: unknown, status = 200, headers?: Record<string, string>) =>
   new Response(JSON.stringify(body), { status, headers });
@@ -23,14 +23,19 @@ afterEach(() => vi.unstubAllGlobals());
 describe("cliente de la API", () => {
   it("lee /v1/meta y marca la publicación sintética por el release_id", async () => {
     const fetch = stubFetch(json(meta("1624-20261220t1-synthetic")));
-    const release = await getCurrentRelease();
-    expect(release).toMatchObject({ ok: true, data: { patch: "16.24", synthetic: true } });
+    expect(await getReleases()).toMatchObject({
+      ok: true,
+      data: [
+        { patch: "16.24", synthetic: true, latest: true },
+        { patch: "16.23", synthetic: false, latest: false },
+      ],
+    });
     expect(String(fetch.mock.calls[0]?.[0])).toBe("http://127.0.0.1:8000/v1/meta");
   });
 
-  it("una publicación real no se marca como sintética", async () => {
-    stubFetch(json(meta("1624-20261220t101010")));
-    expect(await getCurrentRelease()).toMatchObject({ data: { synthetic: false } });
+  it("sin el último parche entre las publicaciones no hay datos", async () => {
+    stubFetch(json({ ...meta("1624-x"), latest_patch: "16.25" }));
+    expect(await getReleases()).toEqual({ ok: false, code: "not_ready" });
   });
 
   it("pide con patch explícito y la publicación en la clave de caché", async () => {

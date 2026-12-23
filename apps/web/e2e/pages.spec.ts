@@ -14,7 +14,7 @@ test("la lista muestra el parche, marca los datos sintéticos y filtra por rol",
   await page.getByLabel("Rol").selectOption({ label: "Jungla" });
   await page.getByRole("button", { name: "Filtrar" }).click();
 
-  await expect(page).toHaveURL(/\?rol=JUNGLE$/);
+  await expect(page).toHaveURL(/\?parche=16\.24&rol=JUNGLE$/);
   await expect(cards).toHaveCount(1);
   await expect(cards).toContainText("Campeón de prueba C");
 });
@@ -42,7 +42,7 @@ test("delta se rotula como victorias sobre lo esperado, con su intervalo", async
 test("se cambia de grupo, y uno sin muestra cae al de por defecto", async ({ page }) => {
   await page.goto("/campeones/1");
   await page.getByLabel("Grupo").selectOption({ label: "Superior · Esmeralda · LAN y LAS" });
-  await page.getByRole("button", { name: "Ver grupo" }).click();
+  await page.getByRole("button", { name: "Ver", exact: true }).click();
   await expect(page.getByText(/150 partidas de 140 jugadores/)).toBeVisible();
 
   await page.goto("/campeones/1?segmento=TOP.diamond.la1");
@@ -105,4 +105,52 @@ test("en móvil no hay desborde horizontal", async ({ page }) => {
     );
     expect(overflow, path).toBe(false);
   }
+});
+
+test("el selector de parche cambia los datos y se conserva al navegar", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Parche").selectOption("16.23");
+  await page.getByRole("button", { name: "Filtrar" }).click();
+  await expect(page.getByText("Parche 16.23 · 999 partidas")).toBeVisible();
+  // Ese parche es una publicación real: sin aviso de datos sintéticos.
+  await expect(page.getByRole("note")).toHaveCount(0);
+
+  await page.getByRole("link", { name: /Campeón de prueba A/ }).click();
+  await expect(page).toHaveURL(/\/campeones\/1\?parche=16\.23$/);
+  await expect(page.getByText(/^Parche 16\.23 · /)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Comparar con otro campeón" })).toHaveAttribute(
+    "href",
+    /parche=16\.23/,
+  );
+});
+
+test("un campeón sin datos en un parche se puede volver a cambiar", async ({ page }) => {
+  await page.goto("/campeones/3?parche=16.23");
+  await expect(page.getByText("no tiene datos en el parche 16.23")).toBeVisible();
+  await page.getByLabel("Parche").selectOption("16.24");
+  await page.getByRole("button", { name: "Ver" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Campeón de prueba C");
+
+  await page.goto("/comparar?parche=16.23&a=1&b=3");
+  await expect(page.getByText("Uno de los campeones no tiene datos")).toBeVisible();
+});
+
+test("un parche que no existe muestra el último y lo dice", async ({ page }) => {
+  await page.goto("/?parche=9.9");
+  await expect(page.getByRole("status")).toContainText("Se muestra el 16.24");
+});
+
+test("los retratos salen de Data Dragon, y sin retrato no hay imagen rota", async ({ page }) => {
+  await page.goto("/");
+  const images = page.getByRole("main").locator("img");
+  await expect(images).toHaveCount(3);
+  await expect(images.first()).toHaveAttribute("src", /\/cdn\/16\.24\.1\/img\/champion\/PruebaA\.png$/);
+  for (const image of await images.all()) {
+    await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1);
+  }
+
+  await page.goto("/campeones/1?parche=16.23");
+  await expect(page.getByRole("main").locator("img")).toHaveAttribute("src", /16\.23\.1/);
+  await page.goto("/comparar?a=1&b=2");
+  await expect(page.getByRole("list", { name: "Campeones comparados" }).locator("img")).toHaveCount(2);
 });

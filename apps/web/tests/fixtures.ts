@@ -4,6 +4,7 @@ import type { components } from "../src/lib/api/schema";
 type S = components["schemas"];
 
 export const PATCH = "16.24";
+export const OLD_PATCH = "16.23";
 
 const segment = (role: S["Role"], tier: S["TierBand"] = "all"): S["Segment"] => ({
   patch: PATCH,
@@ -90,13 +91,25 @@ export const SPIKES: S["Spike"][] = [
   },
 ];
 
+/** El parche anterior es una publicación real (sin sufijo) y no tiene al campeón C. */
 export function meta(releaseId: string): S["Meta"] {
+  const generated_at = "2026-12-20T00:00:00Z";
   return {
     latest_patch: PATCH,
     releases: [
-      { patch: PATCH, release_id: releaseId, generated_at: "2026-12-20T00:00:00Z", games: 1234 },
+      { patch: PATCH, release_id: releaseId, generated_at, games: 1234 },
+      { patch: OLD_PATCH, release_id: releaseId.replace("-synthetic", "-real"), generated_at, games: 999 },
     ],
     min_games: 100,
     min_players: 30,
   };
 }
+
+export const DDRAGON_VERSIONS = ["16.24.1", "16.23.1", "15.24.1"];
+
+// D no está: así se prueba un campeón sin retrato.
+export const DDRAGON_CHAMPIONS = {
+  data: Object.fromEntries(
+    ["PruebaA", "PruebaB", "PruebaC"].map((key) => [key, { image: { full: `${key}.png` } }]),
+  ),
+};
